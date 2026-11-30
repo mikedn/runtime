@@ -2429,24 +2429,12 @@ void Compiler::inlSetStructArgMultiRegRet(LclVarDsc* dest, GenTree* value)
         if (call->HasMultiRegRetVal())
 #endif
         {
-            // If the struct is returned in multiple registers we need to set lvIsMultiRegRet
-            // on the destination local variable.
-
-            // TODO-1stClassStructs: Eliminate this pessimization when we can more generally
-            // handle multireg returns.
-
-            // TODO-MIKE-Cleanup: Why is lvIsMultiRegRet set unconditionally
-            // for UNIX_AMD64_ABI?!
-            // Well, because MultiRegRet doesn't really have much to do with
-            // multiple registers. The problem is that returning a struct in
-            // one or multiple registers results in dependent promotion if
-            // registers and promoted fields do not match. So it makes sense
-            // to block promotion if the struct is returned in a single reg
-            // but it has more than one field.
-            // At the same time, this shouldn't be needed if the struct is
-            // returned in a single register and has a single field.
-            // But what about ARMARCH?!
-            // Oh well, the usual mess.
+            // TODO-MIKE-Cleanup: In most cases storing the result of a STRUCT call into
+            // a promoted local results in dependent promotion of that local. So this
+            // should be done unconditionally, with the exception of single field structs,
+            // that are handled by LocalAddressVisitor by converting to a field store.
+            // The current FEATURE_MULTIREG_RET/UNIX_AMD64_ABI/HasMultiRegRetVal condition
+            // appear to be solely due to CQ differences between architectures.
 
             dest->lvIsMultiRegRet = true;
         }
