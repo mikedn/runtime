@@ -5182,8 +5182,6 @@ void CallInfo::SpillArgs(Compiler* compiler, GenTreeCall* call, CallArgInfo** so
 
                             dstLcl     = promotedFieldLcl;
                             dstLclType = promotedFieldLcl->GetType();
-
-                            tempLcl->lvIsMultiRegRet = false;
                         }
                     }
                 }
@@ -8272,8 +8270,6 @@ GenTree* Compiler::abiMorphMultiRegCallArg(CallArgInfo* argInfo, GenTreeCall* ar
             {
                 arg->SetType(promotedFieldLcl->GetType());
 
-                lcl->lvIsMultiRegRet = false;
-
                 storeLcl  = promotedFieldLcl;
                 storeType = promotedFieldLcl->GetType();
             }
@@ -8281,7 +8277,7 @@ GenTree* Compiler::abiMorphMultiRegCallArg(CallArgInfo* argInfo, GenTreeCall* ar
 
         if (storeLcl == nullptr)
         {
-            lcl->lvIsMultiRegRet = lcl->IsIndependentPromoted();
+            lcl->lvIsMultiRegRet = lcl->IsIndependentPromoted() && (lcl->GetPromotedFieldCount() > 1);
 
             storeLcl  = lcl;
             storeType = lcl->GetType();

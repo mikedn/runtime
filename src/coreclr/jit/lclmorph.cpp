@@ -2740,11 +2740,16 @@ void StructPromotionHelper::PromoteStructLocal(LclVarDsc* lcl)
     assert(lcl->GetLayout()->GetClassHandle() == info.typeHandle);
     assert(info.canPromoteStructType);
 
+    JITDUMP("\nPromoting struct local V%02u (%s):", lcl->GetLclNum(), lcl->GetLayout()->GetClassName());
+
     lcl->SetPromotedFields(compiler->lvaCount, info.fieldCount);
     lcl->lvContainsHoles = info.containsHoles;
     lcl->lvCustomLayout  = info.customLayout;
 
-    JITDUMP("\nPromoting struct local V%02u (%s):", lcl->GetLclNum(), lcl->GetLayout()->GetClassName());
+    if (lcl->lvIsMultiRegRet && (info.fieldCount == 1))
+    {
+        lcl->lvIsMultiRegRet = false;
+    }
 
     SortFields();
 
