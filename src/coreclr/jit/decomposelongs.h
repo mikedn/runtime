@@ -7,12 +7,15 @@
 
 class DecomposeLongs
 {
+    Compiler*   m_compiler;
+    LIR::Range* m_range;
+
 public:
     DecomposeLongs(Compiler* compiler) : m_compiler(compiler)
     {
     }
 
-    void PromoteLongVars();
+    void PromoteLongLocals();
     void DecomposeBlock(BasicBlock* block);
 
 private:
@@ -47,21 +50,14 @@ private:
     GenTree* DecomposeRotate(LIR::Use& use);
     GenTree* DecomposeMul(LIR::Use& use);
     GenTree* DecomposeUMod(LIR::Use& use);
-
 #ifdef FEATURE_HW_INTRINSICS
     GenTree* DecomposeHWIntrinsic(LIR::Use& use);
     GenTree* DecomposeVecExtract(LIR::Use& use, GenTreeHWIntrinsic* node);
-#endif // FEATURE_HW_INTRINSICS
+#endif
 
     GenTree* OptimizeTruncate(GenTreeUnOp* trunc, GenTree* nextNode);
-
-    // Helper functions
     GenTree* FinalizeDecomposition(LIR::Use& use, GenTree* loResult, GenTree* hiResult, GenTree* insertResultAfter);
     GenTreeLclLoad* RepresentOpAsLclLoad(GenTree* op, GenTree* user, GenTree** edge);
-
+    GenTree* DecomposeIndAddr(GenTreeIndir* ind, GenTree*& addr);
     GenTree* StoreMultiRegNodeToLcl(LIR::Use& use);
-
-    // Data
-    Compiler*   m_compiler;
-    LIR::Range* m_range;
 };

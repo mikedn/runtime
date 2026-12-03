@@ -48,7 +48,7 @@ void Lowering::Run()
     DecomposeLongs decomp(comp);
     if (comp->compLongUsed)
     {
-        decomp.PromoteLongVars();
+        decomp.PromoteLongLocals();
     }
 #endif
 

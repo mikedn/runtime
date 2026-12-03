@@ -478,6 +478,46 @@ GenTree* DecomposeLongs::DecomposeBitCast(LIR::Use& use)
     return StoreMultiRegNodeToLcl(use);
 }
 
+GenTree* DecomposeLongs::DecomposeIndAddr(GenTreeIndir* ind, GenTree*& addr)
+{
+    GenTree* hiAddr = nullptr;
+    assert(addr->TypeIs(TYP_BYREF, TYP_I_IMPL));
+    int offset = 0;
+
+    if (addr->OperIs(GT_ADD))
+    {
+        if (GenTreeIntCon* intCon = addr->AsOp()->GetOp(1)->IsIntCon(); intCon && (abs(intCon->GetInt32Value()) < 128))
+        {
+            LIR::Use   address(Range(), &addr->AsOp()->gtOp1, addr);
+            LclVarDsc* lcl;
+
+            if (!addr->AsOp()->GetOp(0)->OperIs(GT_LCL_LOAD) ||
+                addr->AsOp()->GetOp(0)->AsLclLoad()->GetLcl()->lvDoNotEnregister)
+            {
+                lcl = address.ReplaceWithLclLoad(m_compiler);
+            }
+            else
+            {
+                lcl = addr->AsOp()->GetOp(0)->AsLclLoad()->GetLcl();
+            }
+
+            addr   = m_compiler->gtNewLclLoad(lcl, lcl->GetType());
+            hiAddr = m_compiler->gtNewAddrMode(addr, intCon->GetInt32Value() + 4);
+        }
+    }
+
+    if (hiAddr == nullptr)
+    {
+        LIR::Use   address(Range(), &ind->gtOp1, ind);
+        LclVarDsc* lcl = address.ReplaceWithLclLoad(m_compiler);
+
+        addr   = m_compiler->gtNewLclLoad(lcl, lcl->GetType());
+        hiAddr = m_compiler->gtNewAddrMode(addr, 4);
+    }
+
+    return hiAddr;
+}
+
 GenTree* DecomposeLongs::DecomposeIndStore(LIR::Use& use)
 {
     GenTreeIndStore* store = use.Def()->AsIndStore();
@@ -485,11 +525,8 @@ GenTree* DecomposeLongs::DecomposeIndStore(LIR::Use& use)
 
     assert(value->OperIs(GT_LONG));
 
-    LIR::Use address(Range(), &store->gtOp1, store);
-    address.ReplaceWithLclLoad(m_compiler);
-    GenTreeLclLoad* addr = store->GetAddr()->AsLclLoad();
-    assert(addr->TypeIs(TYP_BYREF, TYP_I_IMPL));
-    addr = m_compiler->gtNewLclLoad(addr->GetLcl(), addr->GetType());
+    GenTree* loAddr = store->GetAddr();
+    GenTree* hiAddr = DecomposeIndAddr(store, loAddr);
 
     GenTree* loValue = value->GetOp(0);
     GenTree* hiValue = value->GetOp(1);
@@ -498,11 +535,10 @@ GenTree* DecomposeLongs::DecomposeIndStore(LIR::Use& use)
     store->SetValue(loValue);
     store->SetType(TYP_INT);
 
-    GenTree* hiAddr  = m_compiler->gtNewAddrMode(addr, 4);
     GenTree* hiStore = m_compiler->gtNewIndStore(TYP_INT, hiAddr, hiValue);
     hiStore->gtFlags = (store->gtFlags & (GTF_ALL_EFFECT | GTF_SPECIFIC_MASK));
 
-    Range().InsertAfter(store, addr, hiAddr, hiStore);
+    Range().InsertAfter(store, loAddr, hiAddr, hiStore);
 
     if (hiValue->OperIs(GT_CNS_INT) ||
         (hiValue->OperIs(GT_LCL_LOAD, GT_LCL_LOAD_FLD) && !hiValue->AsLclRef()->GetLcl()->IsAddressExposed()))
@@ -518,19 +554,15 @@ GenTree* DecomposeLongs::DecomposeIndLoad(LIR::Use& use)
 {
     GenTreeIndLoad* load = use.Def()->AsIndLoad();
 
-    LIR::Use address(Range(), &load->gtOp1, load);
-    address.ReplaceWithLclLoad(m_compiler);
-    GenTreeLclLoad* addr = load->GetAddr()->AsLclLoad();
-    assert(addr->TypeIs(TYP_BYREF, TYP_I_IMPL));
-    addr = m_compiler->gtNewLclLoad(addr->GetLcl(), addr->GetType());
+    GenTree* loAddr = load->GetAddr();
+    GenTree* hiAddr = DecomposeIndAddr(load, loAddr);
 
     load->SetType(TYP_INT);
 
-    GenTree* hiAddr = m_compiler->gtNewAddrMode(addr, 4);
     GenTree* hiLoad = m_compiler->gtNewIndLoad(TYP_INT, hiAddr);
     hiLoad->gtFlags |= (load->gtFlags & (GTF_GLOB_REF | GTF_EXCEPT | GTF_SPECIFIC_MASK));
 
-    Range().InsertAfter(load, addr, hiAddr, hiLoad);
+    Range().InsertAfter(load, loAddr, hiAddr, hiLoad);
 
     return FinalizeDecomposition(use, load, hiLoad, hiLoad);
 }
@@ -1423,7 +1455,7 @@ GenTreeLclLoad* DecomposeLongs::RepresentOpAsLclLoad(GenTree* op, GenTree* user,
     return (*edge)->AsLclLoad();
 }
 
-void DecomposeLongs::PromoteLongVars()
+void DecomposeLongs::PromoteLongLocals()
 {
     if (!m_compiler->opts.EnregLocals() || m_compiler->fgNoStructPromotion)
     {
@@ -1485,7 +1517,7 @@ void DecomposeLongs::PromoteLongVars()
 #ifdef DEBUG
     if (m_compiler->verbose)
     {
-        printf("\nlvaTable after PromoteLongVars\n");
+        printf("\nlvaTable after PromoteLongLocals\n");
         m_compiler->lvaTableDump();
     }
 #endif // DEBUG
