@@ -1145,72 +1145,69 @@ void LIR::Range::RemoveMarkedDeadRange(GenTree* first, GenTree* last)
 }
 #ifdef DEBUG
 
-//------------------------------------------------------------------------
-// CheckLclVarSemanticsHelper checks lclVar semantics.
-//
-// Specifically, ensure that an unaliasable lclVar is not redefined between the
-// point at which a use appears in linear order and the point at which it is used by its user.
-// This ensures that it is always safe to treat a lclVar use as happening at the user (rather than at
-// the lclVar node).
-class CheckLclVarSemanticsHelper
+// For locals that can be enregistered, a use happens at the user's position, not where the use actually is.
+// This means that we should not have any def of that same local between the use and the user, such a def
+// would overwrite the value in the register associated with the use.
+// Such defs do not normally appear in LIR that is generated from trees - those have a bunch of uses, other
+// operation and finally a def, the root of the tree. Commas can introduce nested defs but those normally
+// involve different locals (e.g. CSE created temporaries). Transform that happens during lowering could
+// conceivably create such situations. In particular, removal of useless nodes (e.g. ADD x, 0) results in
+// the use of x now happening later, at the ADD's user position.
+// Locals that are not enregistered do not have this problem, they behave like any other loads - they'll
+// define a register at their position and the register will be alive up to the user's position.
+// Note that this has nothing to do with being a bozo and moving loads past interfering stores without checking,
+// if you do that you're on your own. This is only about LSRA itself being a bozo and performing such moves
+// implicitly when building RefPositions.
+// Also note we don't know exactly at this point which locals can be enregistered. lvDoNotEnregister does
+// means that the local won't be enregistered, but the opposite does not hold so we may see false positives.
+// Even lvDoNotEnregister is not necessarily precise, later we could reset it and compute it based on the
+// IR, since it's possible that code that previously caused lvDoNotEnregister to be set was removed as dead.
+// This check should probably be done by LSRA itself.
+class CheckRegCandidateLocalUseDefInterference
 {
+    const LIR::Range& range;
+    const SmallHashTable<GenTree*, bool, 32U>& unusedDefs;
+    SmallHashTable<LclVarDsc*, int, 32U>       pendingUses;
+
 public:
-    //------------------------------------------------------------------------
-    // CheckLclVarSemanticsHelper constructor: Init arguments for the helper.
-    //
-    // This needs unusedDefs because unused lclVar reads may otherwise appear as outstanding reads
-    // and produce false indications that a write to a lclVar occurs while outstanding reads of that lclVar
-    // exist.
-    //
-    // Arguments:
-    //    compiler - A compiler context.
-    //    range - a range to do the check.
-    //    unusedDefs - map of defs that do no have users.
-    //
-    CheckLclVarSemanticsHelper(Compiler*         compiler,
-                               const LIR::Range* range,
-                               SmallHashTable<GenTree*, bool, 32U>& unusedDefs)
-        : compiler(compiler)
-        , range(range)
-        , unusedDefs(unusedDefs)
-        , unusedLclVarReads(compiler->getAllocator(CMK_DebugOnly))
+    CheckRegCandidateLocalUseDefInterference(Compiler*         compiler,
+                                             const LIR::Range& range,
+                                             const SmallHashTable<GenTree*, bool, 32U>& unusedDefs)
+        : range(range), unusedDefs(unusedDefs), pendingUses(compiler->getAllocator(CMK_DebugOnly))
     {
     }
 
-    //------------------------------------------------------------------------
-    // Check: do the check.
-    // Return Value:
-    //    'true' if the Local variables semantics for the specified range is legal.
     bool Check()
     {
-        for (GenTree* node : *range)
+        for (GenTree* node : range)
         {
-            if (!node->isContained()) // a contained node reads operands in the parent.
+            if (!node->isContained())
             {
                 UseNodeOperands(node);
             }
 
-            AliasSet::NodeInfo nodeInfo(node);
-            if (nodeInfo.IsLclLoad() && !unusedDefs.Contains(node))
+            if (GenTreeLclLoad* use = node->IsLclLoad())
             {
-                int count = 0;
-                unusedLclVarReads.TryGetValue(nodeInfo.Lcl(), &count);
-                unusedLclVarReads.AddOrUpdate(nodeInfo.Lcl(), count + 1);
+                if (!use->GetLcl()->lvDoNotEnregister && !unusedDefs.Contains(node))
+                {
+                    int count = 0;
+                    pendingUses.TryGetValue(use->GetLcl(), &count);
+                    pendingUses.AddOrUpdate(use->GetLcl(), count + 1);
+                }
             }
-
-            // If this node is a lclVar write, it must be to a lclVar that does not have an outstanding read.
-            assert(!nodeInfo.IsLclStore() || !unusedLclVarReads.Contains(nodeInfo.Lcl()));
+            else if (GenTreeLclStore* def = node->IsLclStore())
+            {
+                if (!def->GetLcl()->lvDoNotEnregister)
+                {
+                    assert(!pendingUses.Contains(def->GetLcl()));
+                }
+            }
         }
 
         return true;
     }
 
 private:
-    //------------------------------------------------------------------------
-    // UseNodeOperands: mark the node's operands as used.
-    //
-    // Arguments:
-    //    node - the node to use operands from.
     void UseNodeOperands(GenTree* node)
     {
         for (GenTree* operand : node->Operands())
@@ -1221,26 +1218,25 @@ private:
             {
                 UseNodeOperands(operand);
             }
-            AliasSet::NodeInfo operandInfo(operand);
-            if (operandInfo.IsLclLoad())
-            {
-                int        count;
-                const bool removed = unusedLclVarReads.TryRemove(operandInfo.Lcl(), &count);
-                assert(removed);
 
-                if (count > 1)
+            AliasSet::NodeInfo operandInfo(operand);
+
+            if (GenTreeLclLoad* use = operand->IsLclLoad())
+            {
+                if (!use->GetLcl()->lvDoNotEnregister)
                 {
-                    unusedLclVarReads.AddOrUpdate(operandInfo.Lcl(), count - 1);
+                    int        count;
+                    const bool removed = pendingUses.TryRemove(use->GetLcl(), &count);
+                    assert(removed);
+
+                    if (count > 1)
+                    {
+                        pendingUses.AddOrUpdate(use->GetLcl(), count - 1);
+                    }
                 }
             }
         }
     }
-
-private:
-    Compiler*         compiler;
-    const LIR::Range* range;
-    SmallHashTable<GenTree*, bool, 32U>& unusedDefs;
-    SmallHashTable<LclVarDsc*, int, 32U> unusedLclVarReads;
 };
 
 //------------------------------------------------------------------------
@@ -1393,8 +1389,8 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
         }
     }
 
-    CheckLclVarSemanticsHelper checkLclVarSemanticsHelper(compiler, this, unusedDefs);
-    assert(checkLclVarSemanticsHelper.Check());
+    CheckRegCandidateLocalUseDefInterference check(compiler, *this, unusedDefs);
+    assert(check.Check());
 
     return true;
 }
