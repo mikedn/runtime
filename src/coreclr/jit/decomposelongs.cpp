@@ -31,7 +31,7 @@ void DecomposeLongs::DecomposeBlock(BasicBlock* block)
         node = DecomposeNode(node);
     }
 
-    assert(Range().CheckLIR(m_compiler, true));
+    INDEBUG(Range().CheckLIR(m_compiler, true));
 }
 
 GenTree* DecomposeLongs::DecomposeNode(GenTree* tree)

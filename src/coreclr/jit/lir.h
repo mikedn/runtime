@@ -38,12 +38,10 @@ public:
         };
     };
 
-    //------------------------------------------------------------------------
-    // LIR::Use: Represents a use <-> def edge between two nodes in a range
-    //           of LIR. Provides utilities to point the use to a different
-    //           def. Note that because this type deals in edges between
-    //           nodes, it represents the single use of the def.
-    //
+    // Represents a use <-> def edge between two nodes in a range
+    // of LIR. Provides utilities to point the use to a different
+    // def. Note that because this type deals in edges between
+    // nodes, it represents the single use of the def.
     class Use final
     {
     private:
@@ -74,9 +72,6 @@ public:
                                       GenTreeLclStore** newStore = nullptr);
     };
 
-    //------------------------------------------------------------------------
-    // LIR::ReadOnlyRange:
-    //
     // Represents a contiguous range of LIR nodes that may be a subrange of
     // a containing range. Provides a small set of utilities for iteration.
     // Instances of this type are primarily created by and provided to
@@ -219,9 +214,6 @@ public:
 #endif
     };
 
-    //------------------------------------------------------------------------
-    // LIR::Range:
-    //
     // Represents a contiguous range of LIR nodes. Provides a variety of
     // variety of utilites that modify the LIR contained in the range. Unlike
     // `ReadOnlyRange`, values of this type may be edited.
@@ -291,7 +283,7 @@ public:
         void RemoveDeadTree(GenTree* tree);
 
 #ifdef DEBUG
-        bool CheckLIR(Compiler* compiler, bool checkUnusedValues = false) const;
+        void CheckLIR(Compiler* compiler, bool checkUnusedValues = false) const;
 #endif
     };
 

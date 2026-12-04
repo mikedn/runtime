@@ -4395,7 +4395,7 @@ bool Lowering::VerifyBlock(BasicBlock* block)
         VerifyNode(node);
     }
 
-    assert(LIR::AsRange(block).CheckLIR(comp, true));
+    LIR::AsRange(block).CheckLIR(comp, true);
     return true;
 }
 #endif // DEBUG

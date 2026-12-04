@@ -453,7 +453,7 @@ void Rationalizer::Run()
 
         block->bbStmtList = nullptr;
 
-        assert(BlockRange().CheckLIR(comp, true));
+        INDEBUG(BlockRange().CheckLIR(comp, true));
     }
 
     comp->compRationalIRForm = true;

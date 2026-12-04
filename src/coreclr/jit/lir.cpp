@@ -9,26 +9,14 @@ LIR::Use::Use() : m_range(nullptr), m_edge(nullptr), m_user(nullptr)
 {
 }
 
-LIR::Use::Use(const Use& other)
-{
-    *this = other;
-}
-
-//------------------------------------------------------------------------
-// LIR::Use::Use: Constructs a use <-> def edge given the range that
-//                contains the use and the def, the use -> def edge, and
-//                the user.
-//
-// Arguments:
-//    range - The range that contains the use and the def.
-//    edge - The use -> def edge.
-//    user - The node that uses the def.
-//
-// Return Value:
-//
 LIR::Use::Use(Range& range, GenTree** edge, GenTree* user) : m_range(&range), m_edge(edge), m_user(user)
 {
     AssertIsValid();
+}
+
+LIR::Use::Use(const Use& other)
+{
+    *this = other;
 }
 
 LIR::Use& LIR::Use::operator=(const Use& other)
@@ -47,19 +35,9 @@ LIR::Use& LIR::Use::operator=(Use&& other)
     return *this;
 }
 
-//------------------------------------------------------------------------
-// LIR::Use::GetDummyUse: Returns a dummy use for a node.
-//
 // This method is provided as a convenience to allow transforms to work
 // uniformly over Use values. It allows the creation of a Use given a node
 // that is not used.
-//
-// Arguments:
-//    range - The range that contains the node.
-//    node - The node for which to create a dummy use.
-//
-// Return Value:
-//
 LIR::Use LIR::Use::GetDummyUse(Range& range, GenTree* node)
 {
     assert(node != nullptr);
@@ -73,32 +51,13 @@ LIR::Use LIR::Use::GetDummyUse(Range& range, GenTree* node)
     return dummyUse;
 }
 
-//------------------------------------------------------------------------
-// LIR::Use::IsDummyUse: Indicates whether or not a use is a dummy use.
-//
 // This method must be called before attempting to call the User() method
 // below: for dummy uses, the user is the same node as the def.
-//
-// Return Value: true if this use is a dummy use; false otherwise.
-//
 bool LIR::Use::IsDummyUse() const
 {
     return m_edge == &m_user;
 }
 
-//------------------------------------------------------------------------
-// LIR::Use::Def: Returns the node that produces the def for this use.
-//
-GenTree* LIR::Use::Def() const
-{
-    assert(IsInitialized());
-
-    return *m_edge;
-}
-
-//------------------------------------------------------------------------
-// LIR::Use::User: Returns the node that uses the def for this use.
-///
 GenTree* LIR::Use::User() const
 {
     assert(IsInitialized());
@@ -107,17 +66,18 @@ GenTree* LIR::Use::User() const
     return m_user;
 }
 
-//------------------------------------------------------------------------
-// LIR::Use::IsInitialized: Returns true if the use is minimally valid; false otherwise.
-//
+GenTree* LIR::Use::Def() const
+{
+    assert(IsInitialized());
+
+    return *m_edge;
+}
+
 bool LIR::Use::IsInitialized() const
 {
     return (m_range != nullptr) && (m_user != nullptr) && (m_edge != nullptr);
 }
 
-//------------------------------------------------------------------------
-// LIR::Use::AssertIsValid: DEBUG function to assert on many validity conditions.
-//
 void LIR::Use::AssertIsValid() const
 {
     assert(IsInitialized());
@@ -197,78 +157,43 @@ LIR::ReadOnlyRange::ReadOnlyRange(ReadOnlyRange&& other) : m_firstNode(other.m_f
 #endif
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::ReadOnlyRange:
-//    Creates a `ReadOnlyRange` value given the first and last node in
-//    the range.
-//
-// Arguments:
-//    firstNode - The first node in the range.
-//    lastNode  - The last node in the range.
-//
 LIR::ReadOnlyRange::ReadOnlyRange(GenTree* firstNode, GenTree* lastNode) : m_firstNode(firstNode), m_lastNode(lastNode)
 {
     assert((m_firstNode == nullptr) == (m_lastNode == nullptr));
     assert((m_firstNode == m_lastNode) || (Contains(m_lastNode)));
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::FirstNode: Returns the first node in the range.
-//
 GenTree* LIR::ReadOnlyRange::FirstNode() const
 {
     return m_firstNode;
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::LastNode: Returns the last node in the range.
-//
 GenTree* LIR::ReadOnlyRange::LastNode() const
 {
     return m_lastNode;
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::IsEmpty: Returns true if the range is empty; false
-//                              otherwise.
-//
 bool LIR::ReadOnlyRange::IsEmpty() const
 {
     assert((m_firstNode == nullptr) == (m_lastNode == nullptr));
     return m_firstNode == nullptr;
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::begin: Returns an iterator positioned at the first
-//                            node in the range.
-//
 LIR::ReadOnlyRange::Iterator LIR::ReadOnlyRange::begin() const
 {
     return Iterator(m_firstNode);
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::end: Returns an iterator positioned after the last
-//                          node in the range.
-//
 LIR::ReadOnlyRange::Iterator LIR::ReadOnlyRange::end() const
 {
     return Iterator(m_lastNode == nullptr ? nullptr : m_lastNode->gtNext);
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::rbegin: Returns an iterator positioned at the last
-//                             node in the range.
-//
 LIR::ReadOnlyRange::ReverseIterator LIR::ReadOnlyRange::rbegin() const
 {
     return ReverseIterator(m_lastNode);
 }
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::rend: Returns an iterator positioned before the first
-//                           node in the range.
-//
 LIR::ReadOnlyRange::ReverseIterator LIR::ReadOnlyRange::rend() const
 {
     return ReverseIterator(m_firstNode == nullptr ? nullptr : m_firstNode->gtPrev);
@@ -276,16 +201,6 @@ LIR::ReadOnlyRange::ReverseIterator LIR::ReadOnlyRange::rend() const
 
 #ifdef DEBUG
 
-//------------------------------------------------------------------------
-// LIR::ReadOnlyRange::Contains: Indicates whether or not this range
-//                               contains a given node.
-//
-// Arguments:
-//    node - The node to find.
-//
-// Return Value: True if this range contains the given node; false
-//               otherwise.
-//
 bool LIR::ReadOnlyRange::Contains(GenTree* node) const
 {
     assert(node != nullptr);
@@ -319,21 +234,10 @@ LIR::Range::Range(Range&& other) : ReadOnlyRange(std::move(other))
 {
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Range: Creates a `Range` value given the first and last
-//                    node in the range.
-//
-// Arguments:
-//    firstNode - The first node in the range.
-//    lastNode  - The last node in the range.
-//
 LIR::Range::Range(GenTree* firstNode, GenTree* lastNode) : ReadOnlyRange(firstNode, lastNode)
 {
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::FirstNonCatchArgNode: Returns the first node after all catch arg nodes in this range.
-//
 GenTree* LIR::Range::FirstNonCatchArgNode() const
 {
     for (GenTree* node : *this)
@@ -342,7 +246,8 @@ GenTree* LIR::Range::FirstNonCatchArgNode() const
         {
             continue;
         }
-        else if ((node->OperIs(GT_LCL_STORE)) && (node->AsLclStore()->GetValue()->OperIs(GT_CATCH_ARG)))
+
+        if ((node->OperIs(GT_LCL_STORE)) && (node->AsLclStore()->GetValue()->OperIs(GT_CATCH_ARG)))
         {
             continue;
         }
@@ -353,14 +258,7 @@ GenTree* LIR::Range::FirstNonCatchArgNode() const
     return nullptr;
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertBefore: Inserts a node before another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node before which `node` will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the end of the range.
-//    node - The node to insert. Must not be part of any range.
-//
+// insertionPoint may be null, to insert the node at the end of the range.
 void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node)
 {
     assert(node != nullptr);
@@ -368,6 +266,11 @@ void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node)
     assert(node->gtNext == nullptr);
 
     FinishInsertBefore(insertionPoint, node, node);
+}
+
+void LIR::Range::InsertAtBeginning(GenTree* node)
+{
+    InsertBefore(m_firstNode, node);
 }
 
 GenTree* LIR::Range::MoveBefore(GenTree* before, GenTree* node)
@@ -381,19 +284,6 @@ GenTree* LIR::Range::MoveBefore(GenTree* before, GenTree* node)
     return node;
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertBefore: Inserts 2 nodes before another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node before which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the end of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range.
-//
-// Notes:
-// Resulting order:
-//      previous insertionPoint->gtPrev <-> node1 <-> node2 <-> insertionPoint
-//
 void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* node2)
 {
     assert(node1 != nullptr);
@@ -410,20 +300,6 @@ void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* 
     FinishInsertBefore(insertionPoint, node1, node2);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertBefore: Inserts 3 nodes before another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node before which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the end of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range.
-//    node3 - The third node to insert. Must not be part of any range.
-//
-// Notes:
-// Resulting order:
-//      previous insertionPoint->gtPrev <-> node1 <-> node2 <-> node3 <-> insertionPoint
-//
 void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* node2, GenTree* node3)
 {
     assert(node1 != nullptr);
@@ -447,21 +323,6 @@ void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* 
     FinishInsertBefore(insertionPoint, node1, node3);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertBefore: Inserts 4 nodes before another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node before which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the end of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range.
-//    node3 - The third node to insert. Must not be part of any range.
-//    node4 - The fourth node to insert. Must not be part of any range.
-//
-// Notes:
-// Resulting order:
-//      previous insertionPoint->gtPrev <-> node1 <-> node2 <-> node3 <-> node4 <-> insertionPoint
-//
 void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* node2, GenTree* node3, GenTree* node4)
 {
     assert(node1 != nullptr);
@@ -491,20 +352,17 @@ void LIR::Range::InsertBefore(GenTree* insertionPoint, GenTree* node1, GenTree* 
     FinishInsertBefore(insertionPoint, node1, node4);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::FinishInsertBefore: Helper function to finalize InsertBefore processing: link the
-// range to insertionPoint. gtNext/gtPrev links between first and last are already set.
-//
-// Arguments:
-//    insertionPoint - The node before which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, indicates to insert at the end of the range.
-//    first - The first node of the range to insert.
-//    last - The last node of the range to insert.
-//
-// Notes:
-// Resulting order:
-//      previous insertionPoint->gtPrev <-> first <-> ... <-> last <-> insertionPoint
-//
+void LIR::Range::InsertBefore(GenTree* insertionPoint, Range&& range)
+{
+    assert(!range.IsEmpty());
+    FinishInsertBefore(insertionPoint, range.m_firstNode, range.m_lastNode);
+}
+
+void LIR::Range::InsertAtBeginning(Range&& range)
+{
+    InsertBefore(m_firstNode, std::move(range));
+}
+
 void LIR::Range::FinishInsertBefore(GenTree* insertionPoint, GenTree* first, GenTree* last)
 {
     assert(first != nullptr);
@@ -525,6 +383,7 @@ void LIR::Range::FinishInsertBefore(GenTree* insertionPoint, GenTree* first, Gen
             m_lastNode->gtNext = first;
             first->gtPrev      = m_lastNode;
         }
+
         m_lastNode = last;
     }
     else
@@ -532,6 +391,7 @@ void LIR::Range::FinishInsertBefore(GenTree* insertionPoint, GenTree* first, Gen
         assert(Contains(insertionPoint));
 
         first->gtPrev = insertionPoint->gtPrev;
+
         if (first->gtPrev == nullptr)
         {
             assert(insertionPoint == m_firstNode);
@@ -547,18 +407,7 @@ void LIR::Range::FinishInsertBefore(GenTree* insertionPoint, GenTree* first, Gen
     }
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertAfter: Inserts a node after another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node after which `node` will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    node - The node to insert. Must not be part of any range.
-//
-// Notes:
-// Resulting order:
-//      insertionPoint <-> node <-> previous insertionPoint->gtNext
-//
+// insertionPoint may be null, to insert the node at the beginning of the range.
 void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node)
 {
     assert(node != nullptr);
@@ -569,19 +418,11 @@ void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node)
     FinishInsertAfter(insertionPoint, node, node);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertAfter: Inserts 2 nodes after another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node after which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range. Inserted after node1.
-//
-// Notes:
-// Resulting order:
-//      insertionPoint <-> node1 <-> node2 <-> previous insertionPoint->gtNext
-//
+void LIR::Range::InsertAtEnd(GenTree* node)
+{
+    InsertAfter(m_lastNode, node);
+}
+
 void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* node2)
 {
     assert(node1 != nullptr);
@@ -598,20 +439,6 @@ void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* n
     FinishInsertAfter(insertionPoint, node1, node2);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertAfter: Inserts 3 nodes after another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node after which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range. Inserted after node1.
-//    node3 - The third node to insert. Must not be part of any range. Inserted after node2.
-//
-// Notes:
-// Resulting order:
-//      insertionPoint <-> node1 <-> node2 <-> node3 <-> previous insertionPoint->gtNext
-//
 void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* node2, GenTree* node3)
 {
     assert(node1 != nullptr);
@@ -635,21 +462,6 @@ void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* n
     FinishInsertAfter(insertionPoint, node1, node3);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::InsertAfter: Inserts 4 nodes after another node in this range.
-//
-// Arguments:
-//    insertionPoint - The node after which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    node1 - The first node to insert. Must not be part of any range.
-//    node2 - The second node to insert. Must not be part of any range. Inserted after node1.
-//    node3 - The third node to insert. Must not be part of any range. Inserted after node2.
-//    node4 - The fourth node to insert. Must not be part of any range. Inserted after node3.
-//
-// Notes:
-// Resulting order:
-//      insertionPoint <-> node1 <-> node2 <-> node3 <-> node4 <-> previous insertionPoint->gtNext
-//
 void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* node2, GenTree* node3, GenTree* node4)
 {
     assert(node1 != nullptr);
@@ -679,20 +491,17 @@ void LIR::Range::InsertAfter(GenTree* insertionPoint, GenTree* node1, GenTree* n
     FinishInsertAfter(insertionPoint, node1, node4);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::FinishInsertAfter: Helper function to finalize InsertAfter processing: link the
-// range to insertionPoint. gtNext/gtPrev links between first and last are already set.
-//
-// Arguments:
-//    insertionPoint - The node after which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    first - The first node of the range to insert.
-//    last - The last node of the range to insert.
-//
-// Notes:
-// Resulting order:
-//      insertionPoint <-> first <-> ... <-> last <-> previous insertionPoint->gtNext
-//
+void LIR::Range::InsertAfter(GenTree* insertionPoint, Range&& range)
+{
+    assert(!range.IsEmpty());
+    FinishInsertAfter(insertionPoint, range.m_firstNode, range.m_lastNode);
+}
+
+void LIR::Range::InsertAtEnd(Range&& range)
+{
+    InsertAfter(m_lastNode, std::move(range));
+}
+
 void LIR::Range::FinishInsertAfter(GenTree* insertionPoint, GenTree* first, GenTree* last)
 {
     assert(first != nullptr);
@@ -713,6 +522,7 @@ void LIR::Range::FinishInsertAfter(GenTree* insertionPoint, GenTree* first, GenT
             m_firstNode->gtPrev = last;
             last->gtNext        = m_firstNode;
         }
+
         m_firstNode = first;
     }
     else
@@ -720,6 +530,7 @@ void LIR::Range::FinishInsertAfter(GenTree* insertionPoint, GenTree* first, GenT
         assert(Contains(insertionPoint));
 
         last->gtNext = insertionPoint->gtNext;
+
         if (last->gtNext == nullptr)
         {
             assert(insertionPoint == m_lastNode);
@@ -733,78 +544,6 @@ void LIR::Range::FinishInsertAfter(GenTree* insertionPoint, GenTree* first, GenT
         first->gtPrev          = insertionPoint;
         insertionPoint->gtNext = first;
     }
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertBefore: Inserts a range before another node in `this` range.
-//
-// Arguments:
-//    insertionPoint - The node before which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the end of the range.
-//    range - The range to splice in.
-//
-void LIR::Range::InsertBefore(GenTree* insertionPoint, Range&& range)
-{
-    assert(!range.IsEmpty());
-    FinishInsertBefore(insertionPoint, range.m_firstNode, range.m_lastNode);
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertAfter: Inserts a range after another node in `this` range.
-//
-// Arguments:
-//    insertionPoint - The node after which the nodes will be inserted. If non-null, must be part
-//                     of this range. If null, insert at the beginning of the range.
-//    range - The range to splice in.
-//
-void LIR::Range::InsertAfter(GenTree* insertionPoint, Range&& range)
-{
-    assert(!range.IsEmpty());
-    FinishInsertAfter(insertionPoint, range.m_firstNode, range.m_lastNode);
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertAtBeginning: Inserts a node at the beginning of this range.
-//
-// Arguments:
-//    node - The node to insert. Must not be part of any range.
-//
-void LIR::Range::InsertAtBeginning(GenTree* node)
-{
-    InsertBefore(m_firstNode, node);
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertAtEnd: Inserts a node at the end of this range.
-//
-// Arguments:
-//    node - The node to insert. Must not be part of any range.
-//
-void LIR::Range::InsertAtEnd(GenTree* node)
-{
-    InsertAfter(m_lastNode, node);
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertAtBeginning: Inserts a range at the beginning of `this` range.
-//
-// Arguments:
-//    range - The range to splice in.
-//
-void LIR::Range::InsertAtBeginning(Range&& range)
-{
-    InsertBefore(m_firstNode, std::move(range));
-}
-
-//------------------------------------------------------------------------
-// LIR::Range::InsertAtEnd: Inserts a range at the end of `this` range.
-//
-// Arguments:
-//    range - The range to splice in.
-//
-void LIR::Range::InsertAtEnd(Range&& range)
-{
-    InsertAfter(m_lastNode, std::move(range));
 }
 
 void LIR::Range::Unlink(GenTree* node)
@@ -839,13 +578,6 @@ void LIR::Range::Unlink(GenTree* node)
     node->gtNext = nullptr;
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Remove: Removes a node from this range.
-//
-// Arguments:
-//    node - The node to remove. Must be part of this range.
-//    markOperandsUnused - If true, marks the node's operands as unused.
-//
 void LIR::Range::Remove(GenTree* node, bool markOperandsUnused)
 {
     if (markOperandsUnused)
@@ -880,18 +612,6 @@ static bool Precedes(GenTree* first, GenTree* other)
 }
 #endif // DEBUG
 
-//------------------------------------------------------------------------
-// LIR::Range::Remove: Removes a subrange from this range.
-//
-// Both the start and the end of the subrange must be part of this range.
-//
-// Arguments:
-//    firstNode - The first node in the subrange.
-//    lastNode - The last node in the subrange.
-//
-// Returns:
-//    A mutable range containing the removed nodes.
-//
 LIR::Range LIR::Range::Remove(GenTree* firstNode, GenTree* lastNode)
 {
     assert(firstNode != nullptr);
@@ -928,31 +648,11 @@ LIR::Range LIR::Range::Remove(GenTree* firstNode, GenTree* lastNode)
     return Range(firstNode, lastNode);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Remove: Removes a subrange from this range.
-//
-// Arguments:
-//    range - The subrange to remove. Must be part of this range.
-//
-// Returns:
-//    A mutable range containing the removed nodes.
-//
 LIR::Range LIR::Range::Remove(ReadOnlyRange&& range)
 {
     return Remove(range.m_firstNode, range.m_lastNode);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Delete: Deletes a node from this range.
-//
-// Note that the deleted node must not be used after this function has
-// been called.
-//
-// Arguments:
-//    node - The node to delete. Must be part of this range.
-//    block - The block that contains the node, if any. May be null.
-//    compiler - The compiler context. May be null if block is null.
-//
 void LIR::Range::Delete(Compiler* compiler, BasicBlock* block, GenTree* node)
 {
     assert(node != nullptr);
@@ -962,19 +662,6 @@ void LIR::Range::Delete(Compiler* compiler, BasicBlock* block, GenTree* node)
     DEBUG_DESTROY_NODE(node);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Delete: Deletes a subrange from this range.
-//
-// Both the start and the end of the subrange must be part of this range.
-// Note that the deleted nodes must not be used after this function has
-// been called.
-//
-// Arguments:
-//    firstNode - The first node in the subrange.
-//    lastNode - The last node in the subrange.
-//    block - The block that contains the subrange, if any. May be null.
-//    compiler - The compiler context. May be null if block is null.
-//
 void LIR::Range::Delete(Compiler* compiler, BasicBlock* block, GenTree* firstNode, GenTree* lastNode)
 {
     assert(firstNode != nullptr);
@@ -993,33 +680,11 @@ void LIR::Range::Delete(Compiler* compiler, BasicBlock* block, GenTree* firstNod
 #endif
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::Delete: Deletes a subrange from this range.
-//
-// Both the start and the end of the subrange must be part of this range.
-// Note that the deleted nodes must not be used after this function has
-// been called.
-//
-// Arguments:
-//    range - The subrange to delete.
-//    block - The block that contains the subrange, if any. May be null.
-//    compiler - The compiler context. May be null if block is null.
-//
 void LIR::Range::Delete(Compiler* compiler, BasicBlock* block, ReadOnlyRange&& range)
 {
     Delete(compiler, block, range.m_firstNode, range.m_lastNode);
 }
 
-//------------------------------------------------------------------------
-// LIR::Range::TryGetUse: Try to find the use for a given node.
-//
-// Arguments:
-//    node - The node for which to find the corresponding use.
-//    use (out) - The use of the corresponding node, if any. Invalid if
-//                this method returns false.
-//
-// Return Value: Returns true if a use was found; false otherwise.
-//
 bool LIR::Range::TryGetUse(GenTree* node, Use* use)
 {
     assert(node != nullptr);
@@ -1239,10 +904,6 @@ private:
     }
 };
 
-//------------------------------------------------------------------------
-// LIR::Range::CheckLIR: Performs a set of correctness checks on the LIR
-//                       contained in this range.
-//
 // This method checks the following properties:
 // - Defs are singly-used
 // - Uses follow defs
@@ -1256,18 +917,11 @@ private:
 // inserting defs into a set as they are visited, and removing them as they are used. The
 // different cases are distinguished only when an error is detected.
 //
-// Arguments:
-//    compiler - A compiler context.
-//
-// Return Value:
-//    'true' if the LIR for the specified range is legal.
-//
-bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
+void LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
 {
     if (IsEmpty())
     {
-        // Nothing more to check.
-        return true;
+        return;
     }
 
     // Check the gtNext/gtPrev links: (1) ensure there are no circularities, (2) ensure the gtPrev list is
@@ -1280,17 +934,20 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
     GenTree* fastNode1    = nullptr;
     GenTree* fastNode2    = slowNode;
     GenTree* prevSlowNode = nullptr;
+
     while (((fastNode1 = fastNode2->gtNext) != nullptr) && ((fastNode2 = fastNode1->gtNext) != nullptr))
     {
         if ((slowNode == fastNode1) || (slowNode == fastNode2))
         {
             assert(!"gtNext nodes have a circularity!");
         }
+
         assert(slowNode->gtPrev == prevSlowNode);
         prevSlowNode = slowNode;
         slowNode     = slowNode->gtNext;
         assert(slowNode != nullptr); // the fastNodes would have gone null first.
     }
+
     // If we get here, the list had no circularities, so either fastNode1 or fastNode2 must be nullptr.
     assert((fastNode1 == nullptr) || (fastNode2 == nullptr));
 
@@ -1303,8 +960,8 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
     }
 
     SmallHashTable<GenTree*, bool, 32> unusedDefs(compiler->getAllocator(CMK_DebugOnly));
-
     GenTree* prev = nullptr;
+
     for (Iterator node = begin(), end = this->end(); node != end; prev = *node, ++node)
     {
         // Verify that the node is allowed in LIR.
@@ -1391,15 +1048,10 @@ bool LIR::Range::CheckLIR(Compiler* compiler, bool checkUnusedValues) const
 
     CheckRegCandidateLocalUseDefInterference check(compiler, *this, unusedDefs);
     assert(check.Check());
-
-    return true;
 }
 
 #endif // DEBUG
 
-//------------------------------------------------------------------------
-// LIR::AsRange: Returns an LIR view of the given basic block.
-//
 LIR::Range& LIR::AsRange(BasicBlock* block)
 {
     return *static_cast<Range*>(block);
@@ -1410,22 +1062,11 @@ const LIR::Range& LIR::AsRange(const BasicBlock* block)
     return *static_cast<const Range*>(block);
 }
 
-//------------------------------------------------------------------------
-// LIR::InsertBeforeTerminator:
-//    Insert an LIR range before the terminating instruction in the given
-//    basic block. If the basic block has no terminating instruction (i.e.
-//    it has a jump kind that is not `BBJ_RETURN`, `BBJ_COND`, or
-//    `BBJ_SWITCH`), the range is inserted at the end of the block.
-//
-// Arguments:
-//    block - The block in which to insert the range.
-//    range - The range to insert.
-//
 void LIR::InsertBeforeTerminator(BasicBlock* block, LIR::Range&& range)
 {
-    LIR::Range& blockRange = LIR::AsRange(block);
+    LIR::Range& blockRange     = LIR::AsRange(block);
+    GenTree*    insertionPoint = nullptr;
 
-    GenTree* insertionPoint = nullptr;
     if ((block->bbJumpKind == BBJ_COND) || (block->bbJumpKind == BBJ_SWITCH) || (block->bbJumpKind == BBJ_RETURN))
     {
         insertionPoint = blockRange.LastNode();

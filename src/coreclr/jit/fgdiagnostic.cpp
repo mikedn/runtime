@@ -1358,7 +1358,6 @@ void Compiler::fgDebugCheckFlags(GenTree* tree)
 // This calls an alternate method for FGOrderLinear.
 void Compiler::fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt)
 {
-    // LIR blocks are checked using BasicBlock::CheckLIR().
     if (block->IsLIR())
     {
         LIR::AsRange(block).CheckLIR(this);

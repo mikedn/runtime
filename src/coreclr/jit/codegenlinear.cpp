@@ -265,7 +265,7 @@ void CodeGen::genCodeForBBlist()
         JITDUMP("\n=============== Generating ");
         DBEXEC(compiler->verbose, block->dspBlockHeader(compiler, true, true, true));
 
-        assert(LIR::AsRange(block).CheckLIR(compiler));
+        INDEBUG(LIR::AsRange(block).CheckLIR(compiler));
 
         liveness.BeginBlockCodeGen(this, block, m_lsra->GetBlockLiveInRegMap(block));
 
