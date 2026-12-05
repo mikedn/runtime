@@ -725,21 +725,64 @@ GenTree* DecomposeLongs::DecomposeBitwise(LIR::Use& use)
     Range().Unlink(op1);
     Range().Unlink(op2);
 
+    genTreeOps oper = node->GetOper();
+
     node->SetType(TYP_INT);
     node->AsOp()->SetOp(0, loOp1);
     node->AsOp()->SetOp(1, loOp2);
 
-    GenTree* hiNode;
+    if (GenTreeIntCon* ic = loOp2->IsIntCon())
+    {
+        ssize_t c = ic->GetValue();
 
-    if (hiOp2->IsIntCon(0) && node->OperIs(GT_AND))
-    {
-        hiOp1->SetUnusedValue();
-        hiNode = hiOp2;
-        Range().Unlink(hiNode);
+        if (((c == 0) && (oper == GT_AND)) || ((c == -1) && (oper == GT_OR)))
+        {
+            loOp1->SetUnusedValue();
+            node->ChangeToIntCon(c);
+            Range().Unlink(loOp2);
+        }
+        else if (((c == -1) && (oper == GT_AND)) || ((c == 0) && (oper == GT_OR || oper == GT_XOR)))
+        {
+            // Removing this here turns out to be rather complicated and it's less useful than
+            // the other cases that allow a 0/-1 constant to propagate to user's decomposition.
+            // Just make it ADD(x, 0) for now, lowering will remove it.
+            loOp2->AsIntCon()->SetValue(0);
+            node->SetOper(GT_ADD);
+        }
+        else if ((c == -1) && (oper == GT_XOR))
+        {
+            node->SetOper(GT_NOT);
+            Range().Unlink(loOp2);
+        }
     }
-    else
+
+    GenTree* hiNode = nullptr;
+
+    if (GenTreeIntCon* ic = hiOp2->IsIntCon())
     {
-        hiNode = m_compiler->gtNewOperNode(node->GetOper(), TYP_INT, hiOp1, hiOp2);
+        ssize_t c = ic->GetValue();
+
+        if (((c == 0) && (oper == GT_AND)) || ((c == -1) && (oper == GT_OR)))
+        {
+            hiOp1->SetUnusedValue();
+            hiNode = hiOp2;
+            Range().Unlink(hiNode);
+        }
+        else if (((c == -1) && (oper == GT_AND)) || ((c == 0) && (oper == GT_OR || oper == GT_XOR)))
+        {
+            hiOp2->AsIntCon()->SetValue(0);
+            hiNode = m_compiler->gtNewOperNode(GT_ADD, TYP_INT, hiOp1, hiOp2);
+        }
+        else if ((c == -1) && (oper == GT_XOR))
+        {
+            hiNode = m_compiler->gtNewOperNode(GT_NOT, TYP_INT, hiOp1);
+            Range().Unlink(hiOp2);
+        }
+    }
+
+    if (hiNode == nullptr)
+    {
+        hiNode = m_compiler->gtNewOperNode(oper, TYP_INT, hiOp1, hiOp2);
     }
 
     Range().InsertAfter(node, hiNode);
@@ -756,6 +799,26 @@ GenTree* DecomposeLongs::DecomposeShift(LIR::Use& use)
     GenTree*   hiValue   = value->GetOp(1);
     GenTree*   shiftByOp = shift->GetOp(1);
     genTreeOps oper      = shift->GetOper();
+
+    if (((oper == GT_RSZ) && hiValue->IsIntCon(0)) || ((oper == GT_RSH) && hiValue->IsIntCon(-1)))
+    {
+        Range().Unlink(value);
+
+        shift->SetType(TYP_INT);
+        shift->SetOp(0, loValue);
+
+        return FinalizeDecomposition(use, shift, hiValue, shift);
+    }
+
+    if ((oper == GT_LSH) && loValue->IsIntCon(0))
+    {
+        Range().Unlink(value);
+
+        shift->SetType(TYP_INT);
+        shift->SetOp(0, hiValue);
+
+        return FinalizeDecomposition(use, loValue, shift, shift);
+    }
 
     // For shift nodes being shifted by a constant int, we can inspect the shift amount
     // and decompose to the appropriate node types, generating a SHL/SHLD pattern for LSH,
@@ -1469,7 +1532,7 @@ void DecomposeLongs::PromoteLongLocals()
             continue;
         }
 
-        if (lcl->lvDoNotEnregister || lcl->IsPromotedField() || lcl->lvWasStructField)
+        if (lcl->lvDoNotEnregister || lcl->IsPromotedField())
         {
             continue;
         }

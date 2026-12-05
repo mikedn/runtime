@@ -3910,24 +3910,28 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
     // requires more changes. Delete that part if we get an expression optimizer.
     if (op2->IsIntCon(0))
     {
-        JITDUMPLIRNODE(node, "Lower: optimize val + 0: ");
-        JITDUMPLIRNODE(op1, "Replaced with: ");
+        bool remove = false;
 
-        if (BlockRange().TryGetUse(node, &use))
-        {
-            use.SetDef(op1);
-        }
-        else
+        if (!BlockRange().TryGetUse(node, &use))
         {
             op1->SetUnusedValue();
+            remove = true;
+        }
+        else if (IsSafeToMoveLclRegUseForward(use.User(), op1, nullptr))
+        {
+            use.SetDef(op1);
+            remove = true;
         }
 
-        GenTree* next = node->gtNext;
-        BlockRange().Unlink(op2);
-        BlockRange().Unlink(node);
-        JITDUMP("Remove [%06u], [%06u]\n", op2->GetID(), node->GetID());
+        if (remove)
+        {
+            GenTree* next = node->gtNext;
+            BlockRange().Unlink(op2);
+            BlockRange().Unlink(node);
+            JITDUMP("Remove useless ADD(0) [%06u], [%06u]\n", node->GetID(), op2->GetID());
 
-        return next;
+            return next;
+        }
     }
 
 #ifdef TARGET_XARCH
