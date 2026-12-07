@@ -143,7 +143,7 @@ void Lowering::LowerLclStoreArch(GenTreeLclStore* store)
         // For short stores we avoid a 66h prefix but for byte store we
         // just end up with a 32 bit imm for no obvious reason.
 
-        if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField() && !lcl->lvWasStructField)
+        if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField())
         {
             assert(varActualTypeIsInt(lcl->GetType()));
 

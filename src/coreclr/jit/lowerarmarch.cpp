@@ -81,7 +81,7 @@ void Lowering::LowerLclStoreArch(GenTreeLclStore* store)
         // TODO-MIKE-Review: This code is likely useless on ARM64, str and strh/strb
         // have the same encoding size.
 
-        if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField() && !lcl->lvWasStructField)
+        if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField())
         {
             assert(varActualTypeIsInt(lcl->GetType()));
 
