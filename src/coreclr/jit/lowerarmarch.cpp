@@ -79,36 +79,11 @@ void Lowering::LowerLclStoreArch(GenTreeLclStore* store)
         LclVarDsc* lcl = store->GetLcl();
 
         // TODO-MIKE-Review: This code is likely useless on ARM64, str and strh/strb
-        // have the same encoding size. Also, the imm adjustment appears to have been
-        // mindlessly copied from x86.
+        // have the same encoding size.
 
         if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField() && !lcl->lvWasStructField)
         {
             assert(varActualTypeIsInt(lcl->GetType()));
-
-            if (!varTypeIsSmallUnsigned(lcl->GetType()))
-            {
-                ssize_t value = con->GetValue();
-
-                if (varTypeIsByte(store->GetType()))
-                {
-                    if ((value & 0x7f) != value)
-                    {
-                        value |= 0xffffff00;
-                    }
-                }
-                else
-                {
-                    assert(varTypeIsShort(store->GetType()));
-
-                    if ((value & 0x7fff) != value)
-                    {
-                        value |= 0xffff0000;
-                    }
-                }
-
-                con->SetValue(value);
-            }
 
             store->SetType(TYP_INT);
         }

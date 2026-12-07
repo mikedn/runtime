@@ -142,38 +142,10 @@ void Lowering::LowerLclStoreArch(GenTreeLclStore* store)
         // TODO-MIKE-Review: Is there any point in widening byte stores?
         // For short stores we avoid a 66h prefix but for byte store we
         // just end up with a 32 bit imm for no obvious reason.
-        // And the imm adjustment is as dubious as it gets, such a store
-        // will use a 32 bit imm anyway, unlike other 32 bit instructions
-        // that may use a 8 bit sign extended imm. It doesn't even do it
-        // correctly on x64, only the lower 32 bits are adjusted...
 
         if (varTypeIsSmall(store->GetType()) && !lcl->IsPromotedField() && !lcl->lvWasStructField)
         {
             assert(varActualTypeIsInt(lcl->GetType()));
-
-            if (!varTypeIsSmallUnsigned(lcl->GetType()))
-            {
-                ssize_t value = con->GetValue();
-
-                if (varTypeIsByte(store->GetType()))
-                {
-                    if ((value & 0x7f) != value)
-                    {
-                        value |= 0xffffff00;
-                    }
-                }
-                else
-                {
-                    assert(varTypeIsShort(store->GetType()));
-
-                    if ((value & 0x7fff) != value)
-                    {
-                        value |= 0xffff0000;
-                    }
-                }
-
-                con->SetValue(value);
-            }
 
             store->SetType(TYP_INT);
         }
@@ -190,6 +162,7 @@ void Lowering::LowerIndStoreArch(GenTreeIndStore* store)
     {
         value->SetType(store->GetType());
     }
+
     if (GenTreeDblCon* dblCon = store->GetValue()->IsDblCon())
     {
         // Optimize *x = DCON to *x = ICON which is slightly faster on xarch
