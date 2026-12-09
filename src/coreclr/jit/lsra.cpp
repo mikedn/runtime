@@ -741,13 +741,13 @@ void LinearScan::dumpVarToRegMap(VarToRegMap map) const
 
 void LinearScan::dumpInVarToRegMap(BasicBlock* block) const
 {
-    printf("Var=Reg beg of " FMT_BB ": ", block->bbNum);
+    printf("beg of " FMT_BB ": ", block->bbNum);
     dumpVarToRegMap(GetInVarToRegMap(block));
 }
 
 void LinearScan::dumpOutVarToRegMap(BasicBlock* block) const
 {
-    printf("Var=Reg end of " FMT_BB ": ", block->bbNum);
+    printf("end of " FMT_BB ": ", block->bbNum);
     dumpVarToRegMap(GetOutVarToRegMap(block));
 }
 
@@ -6726,6 +6726,10 @@ void LinearScan::GetDumpOperandString(GenTree* node, TupleDumpMode mode, char* b
     {
         _snprintf_s(buffer, bufferSize, bufferSize, "t%d%s", node->GetID(), lastUseChar);
     }
+    else if (node->isContained())
+    {
+        buffer[0] = 0;
+    }
     else if (!node->HasRegs())
     {
         _snprintf_s(buffer, bufferSize, bufferSize, "STK%s", lastUseChar);
@@ -6746,8 +6750,9 @@ void LinearScan::GetDumpOperandString(GenTree* node, TupleDumpMode mode, char* b
 
 void LinearScan::DumpNode(GenTree* node, TupleDumpMode mode) const
 {
+    bool hasDest =
+        (mode != DUMP_REFPOS) && !node->isContained() && (node->IsValue() && (ComputeOperandDstCount(node) != 0));
     char spillChar = ' ';
-    bool hasDest   = ((node->IsValue() ? ComputeOperandDstCount(node) : 0) != 0) && (mode != DUMP_REFPOS);
 
     if (mode == DUMP_POST)
     {
@@ -6756,7 +6761,7 @@ void LinearScan::DumpNode(GenTree* node, TupleDumpMode mode) const
             spillChar = 'S';
         }
 
-        if (!hasDest && node->HasRegs())
+        if (!hasDest && node->HasRegs() && !node->OperIs(GT_LCL_STORE))
         {
             // A node can define a register, but not produce a value for a parent to consume,
             // i.e. in the "localDefUse" case.
@@ -6781,21 +6786,23 @@ void LinearScan::DumpNode(GenTree* node, TupleDumpMode mode) const
         }
     }
 
-    printf("%c N%04u. ", spillChar, node->gtSeqNum);
+    printf(FMT_TREEID " N%04u %c", node->GetID(), node->gtSeqNum, spillChar);
 
     if (hasDest)
     {
         char buffer[6 * MAX_MULTIREG_COUNT + 1];
         GetDumpOperandString(node, mode, buffer, sizeof(buffer));
-        printf("%-15s =", buffer);
+        printf("%15s = ", buffer);
     }
     else
     {
-        printf("%-15s  ", "");
+        printf("%-15s   ", "");
     }
 
     if ((lcl != nullptr) && lcl->IsRegCandidate())
     {
+        compiler->gtDispNodeName(node);
+
         if (mode == DUMP_REFPOS)
         {
             printf(" V%02u(L%u) ", lcl->GetLclNum(), GetLclInterval(lcl->GetLivenessBitIndex())->intervalIndex);
@@ -6819,6 +6826,10 @@ void LinearScan::DumpNode(GenTree* node, TupleDumpMode mode) const
         if (node->OperIsLeaf())
         {
             compiler->gtDispLeaf(node);
+        }
+        else
+        {
+            printf(" ");
         }
     }
 }
@@ -6972,7 +6983,7 @@ void LinearScan::TupleStyleDump(TupleDumpMode mode)
             {
                 if (ComputeAvailableSrcCount(node) > 0)
                 {
-                    printf("; ");
+                    printf("{");
 
                     bool first = true;
 
@@ -6980,6 +6991,8 @@ void LinearScan::TupleStyleDump(TupleDumpMode mode)
                     {
                         DumpOperandDefs(operand, first, mode);
                     }
+
+                    printf("}");
                 }
             }
             else
@@ -7010,15 +7023,14 @@ void LinearScan::TupleStyleDump(TupleDumpMode mode)
                     case RefTypeUse:
                         if (refPosition.IsPhysRegRef())
                         {
-                            printf("\n                               Use:R%d(#%d)", refPosition.getReg()->num,
-                                   refPosition.rpNum);
+                            printf("\n         Use:R%d(#%d)", refPosition.getReg()->num, refPosition.rpNum);
                         }
                         else
                         {
                             assert(interval != nullptr);
-                            printf("\n                               Use:");
+                            printf("\n         Use:");
                             interval->microDump();
-                            printf("(#%d)", refPosition.rpNum);
+                            printf("(#%u)", refPosition.rpNum);
                             if (refPosition.isFixedRegRef && !interval->isInternal)
                             {
                                 assert(genMaxOneBit(refPosition.registerAssignment));
@@ -7038,10 +7050,8 @@ void LinearScan::TupleStyleDump(TupleDumpMode mode)
                         }
                         break;
                     case RefTypeDef:
-                    {
-                        // Print each def on a new line
                         assert(interval != nullptr);
-                        printf("\n        Def:");
+                        printf("\n         Def:");
                         interval->microDump();
                         printf("(#%d)", refPosition.rpNum);
                         if (refPosition.isFixedRegRef)
@@ -7062,12 +7072,11 @@ void LinearScan::TupleStyleDump(TupleDumpMode mode)
                             printf(" Pref:");
                             interval->relatedInterval->microDump();
                         }
-                    }
-                    break;
+                        break;
                     case RefTypeKill:
                         if (!killPrinted)
                         {
-                            printf("\n        Kill: ");
+                            printf("\n         Kill: ");
                             killPrinted = true;
                         }
                         printf(getRegName(refPosition.assignedReg()));
