@@ -921,11 +921,13 @@ public:
 #ifdef TARGET_ARMARCH
     static instruction ins_Conv(var_types dstType);
 #endif
-    static instruction ins_Load(var_types srcType, bool aligned = false);
-    static instruction ins_Store(var_types dstType, bool aligned = false);
-    static instruction ins_StoreFromSrc(RegNum srcReg, var_types dstType, bool aligned = false);
+    static instruction ins_Load(var_types type, bool aligned = false);
+    instruction ins_Load(var_types type, LclVarDsc* lcl);
+    static instruction ins_Store(var_types type, bool aligned = false);
+    instruction ins_Store(var_types type, LclVarDsc* lcl);
+    static instruction ins_StoreFromSrc(var_types type, RegNum srcReg);
     static instruction ins_Copy(var_types type);
-    static instruction ins_Copy(RegNum srcReg, var_types dstType);
+    static instruction ins_Copy(var_types type, RegNum srcReg);
 #ifdef TARGET_XARCH
     static instruction ins_Move_Extend(var_types type);
     static instruction ins_FloatCompare(var_types type);
@@ -999,7 +1001,7 @@ public:
 
     INDEBUG(bool IsValidSourceType(var_types instrType, var_types sourceType);)
 
-    bool IsSimdLocalAligned(LclVarDsc* lcl);
+    bool IsVectorLocalAligned(LclVarDsc* lcl);
 
     INDEBUG(void DumpDisasmHeader() const;)
 

@@ -167,6 +167,25 @@ constexpr bool varTypeIsSIMD(var_types vt)
     return varTypeIsVec(vt);
 }
 
+#ifdef FEATURE_SIMD
+constexpr unsigned varTypeVecAlign(var_types vt)
+{
+    switch (vt)
+    {
+#ifdef TARGET_XARCH
+    case TYP_SIMD32:
+        return 32;
+#endif
+    case TYP_SIMD12:
+    case TYP_SIMD16:
+        return 16;
+    default:
+        assert(vt == TYP_SIMD8);
+        return 8;
+    }
+}
+#endif
+
 constexpr bool varTypeIsTargetVec(var_types vt)
 {
 #ifdef FEATURE_SIMD

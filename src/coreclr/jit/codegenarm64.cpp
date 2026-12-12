@@ -1942,7 +1942,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
 
     if (src->IsMultiRegNode())
     {
-        assert(varTypeIsSIMD(store->GetType()));
+        assert(varTypeIsVec(store->GetType()));
 
         if (lcl->IsRegCandidate() && (store->GetRegNum() != REG_NA))
         {
@@ -1956,11 +1956,11 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         return;
     }
 
-    var_types lclRegType = lcl->GetRegisterType(store);
-    RegNum    dstReg     = store->GetRegNum();
+    var_types type   = lcl->GetRegisterType(store);
+    RegNum    dstReg = store->GetRegNum();
     RegNum    srcReg;
 
-    if ((lclRegType == TYP_SIMD12) && (dstReg == REG_NA))
+    if ((type == TYP_SIMD12) && (dstReg == REG_NA))
     {
         StoreSIMD12(store, src);
         liveness.UpdateLife(this, store);
@@ -1984,15 +1984,15 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
     {
         StackAddrMode s = GetStackAddrMode(lcl, 0);
 
-        if ((srcReg == REG_ZR) && (lclRegType == TYP_SIMD16))
+        if ((srcReg == REG_ZR) && (type == TYP_SIMD16))
         {
             GetEmitter()->emitIns_S_S_R_R(INS_stp, EA_8BYTE, EA_8BYTE, srcReg, srcReg, s);
         }
         else
         {
-            assert((srcReg != REG_ZR) || (varTypeSize(lclRegType) <= REGSIZE_BYTES));
+            assert((srcReg != REG_ZR) || (varTypeSize(type) <= REGSIZE_BYTES));
 
-            GetEmitter()->Ins_R_S(ins_Store(lclRegType), emitActualTypeSize(lclRegType), srcReg, s);
+            GetEmitter()->Ins_R_S(ins_Store(type), emitActualTypeSize(type), srcReg, s);
         }
 
         liveness.UpdateLife(this, store);
@@ -2005,9 +2005,9 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
     {
         GetEmitter()->emitIns_R_I(INS_movi, EA_16BYTE, dstReg, 0x00, INS_OPTS_16B);
     }
-    else if ((dstReg != srcReg) || (varActualType(lclRegType) != varActualType(src->GetType())))
+    else if ((dstReg != srcReg) || (varActualType(type) != varActualType(src->GetType())))
     {
-        GetEmitter()->emitIns_Mov(ins_Copy(lclRegType), emitActualTypeSize(lclRegType), dstReg, srcReg,
+        GetEmitter()->emitIns_Mov(ins_Copy(type), emitActualTypeSize(type), dstReg, srcReg,
                                   /* canSkip */ true);
     }
 

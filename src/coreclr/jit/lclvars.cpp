@@ -2348,7 +2348,7 @@ var_types LclVarDsc::GetRegisterType(const GenTreeLclRef* node) const
 #ifdef DEBUG
     if ((nodeType != TYP_UNDEF) && node->OperIs(GT_LCL_STORE) && lvNormalizeOnStore())
     {
-        assert(nodeType == varActualType(lclType));
+        assert(nodeType == TYP_INT);
     }
 #endif
 
@@ -4578,16 +4578,16 @@ int Compiler::lvaAllocLocalAndSetVirtualOffset(LclVarDsc* lcl, unsigned size, in
             || (lvaDoneFrameLayout != FINAL_FRAME_LAYOUT)
 #endif
 #ifdef FEATURE_SIMD
-            || varTypeIsSIMD(lcl->GetType())
+            || varTypeIsVec(lcl->GetType())
 #endif
                 )
         {
             unsigned pad = 0;
 
 #ifdef FEATURE_SIMD
-            if (varTypeIsSIMD(lcl->GetType()))
+            if (varTypeIsVec(lcl->GetType()))
             {
-                int alignment = static_cast<int>(lcl->GetVectorTypePreferredAlignment());
+                int alignment = static_cast<int>(varTypeVecAlign(lcl->GetType()));
 
                 if (stkOffs % alignment != 0)
                 {

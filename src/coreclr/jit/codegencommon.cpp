@@ -2389,7 +2389,7 @@ void CodeGen::PrologMoveParamRegs(ParamRegInfo* paramRegs,
                     size = EA_8BYTE;
                 }
 #endif
-                GetEmitter()->emitIns_Mov(ins_Copy(regNum, destMemType), size, destRegNum, regNum, /*canSkip*/ false);
+                GetEmitter()->emitIns_Mov(ins_Copy(destMemType, regNum), size, destRegNum, regNum, /*canSkip*/ false);
             }
 
             paramRegs[paramRegIndex].processed = true;
@@ -4983,7 +4983,7 @@ void CodeGen::GenReturn(GenTree* ret, BasicBlock* block)
         noway_assert(srcReg != REG_NA);
         RegNum retReg = compiler->info.retDesc.GetRegNum(0);
 
-        GetEmitter()->emitIns_Mov(ins_Copy(srcReg, retType), emitActualTypeSize(retType), retReg, srcReg,
+        GetEmitter()->emitIns_Mov(ins_Copy(retType, srcReg), emitActualTypeSize(retType), retReg, srcReg,
                                   /* canSkip */ true);
     }
 
@@ -5074,7 +5074,7 @@ void CodeGen::genMultiRegStructReturn(GenTree* src)
         var_types retType = retDesc.GetRegType(i);
         RegNum    retReg  = retDesc.GetRegNum(i);
 
-        GetEmitter()->emitIns_Mov(ins_Copy(srcReg, retType), emitActualTypeSize(retType), retReg, srcReg,
+        GetEmitter()->emitIns_Mov(ins_Copy(retType, srcReg), emitActualTypeSize(retType), retReg, srcReg,
                                   /* canSkip */ true);
     }
 }
@@ -5143,7 +5143,7 @@ void CodeGen::GenLclStoreMultiRegPromoted(GenTreeLclStore* store)
         if (fieldReg != REG_NA)
         {
             hasRegs = true;
-            GetEmitter()->emitIns_Mov(ins_Copy(srcReg, fieldType), emitActualTypeSize(fieldType), fieldReg, srcReg,
+            GetEmitter()->emitIns_Mov(ins_Copy(fieldType, srcReg), emitActualTypeSize(fieldType), fieldReg, srcReg,
                                       /* canSkip */ true);
 
             if (!store->IsLastUse(i))
@@ -5158,7 +5158,7 @@ void CodeGen::GenLclStoreMultiRegPromoted(GenTreeLclStore* store)
 
         if (!store->IsLastUse(i) && ((fieldReg == REG_STK) || fieldLcl->IsAlwaysAliveInMemory()))
         {
-            instruction ins = ins_StoreFromSrc(srcReg, fieldType);
+            instruction ins = ins_StoreFromSrc(fieldType, srcReg);
             GetEmitter()->emitIns_S_R(ins, emitTypeSize(fieldType), srcReg, GetStackAddrMode(fieldLclNum, 0));
         }
 
@@ -5168,38 +5168,28 @@ void CodeGen::GenLclStoreMultiRegPromoted(GenTreeLclStore* store)
     liveness.UpdateLifeMultiReg(this, store);
 }
 
-instruction CodeGen::ins_StoreFromSrc(regNumber srcReg, var_types dstType, bool aligned /*=false*/)
+instruction CodeGen::ins_StoreFromSrc(var_types type, RegNum srcReg)
 {
     assert(srcReg != REG_NA);
 
-    bool dstIsFloatType = varTypeUsesFloatReg(dstType);
-    bool srcIsFloatReg  = genIsValidFloatReg(srcReg);
+    bool srcIsFloatReg = genIsValidFloatReg(srcReg);
 
-    if (srcIsFloatReg == dstIsFloatType)
+    if (varTypeUsesFloatReg(type) != srcIsFloatReg)
     {
-        return ins_Store(dstType, aligned);
-    }
-
-    // We know that we are writing to memory, so make the destination type same
-    // as the source type.
-    var_types dstTypeForStore = TYP_UNDEF;
-
-    switch (varTypeSize(dstType))
-    {
-    case 4:
-        dstTypeForStore = srcIsFloatReg ? TYP_FLOAT : TYP_INT;
-        break;
 #ifdef TARGET_64BIT
-    case 8:
-        dstTypeForStore = srcIsFloatReg ? TYP_DOUBLE : TYP_LONG;
-        break;
+        if (varTypeSize(type) == 8)
+        {
+            type = srcIsFloatReg ? TYP_DOUBLE : TYP_LONG;
+        }
+        else
 #endif
-    default:
-        assert(!"unexpected write to the stack.");
-        break;
+        {
+            assert(varTypeSize(type) == 4);
+            type = srcIsFloatReg ? TYP_FLOAT : TYP_INT;
+        }
     }
 
-    return ins_Store(dstTypeForStore, aligned);
+    return ins_Store(type);
 }
 
 bool CodeGen::IsLocalMemoryOperand(GenTree* op, StackAddrMode* am)
@@ -5320,34 +5310,14 @@ bool CodeGen::IsValidSourceType(var_types instrType, var_types sourceType)
 }
 #endif
 
-// Returns true if the TYP_SIMD locals on stack are aligned at their
-// preferred byte boundary specified by lvaGetSimdTypedLocalPreferredAlignment().
-//
-// As per the Intel manual, the preferred alignment for AVX vectors is
-// 32-bytes. It is not clear whether additional stack space used in
-// aligning stack is worth the benefit and for now will use 16-byte
-// alignment for AVX 256-bit vectors with unaligned load/stores to/from
-// memory. On x86, the stack frame is aligned to 4 bytes. We need to extend
-// existing support for double (8-byte) alignment to 16 or 32 byte
-// alignment for frames with local SIMD vars, if that is determined to be
-// profitable.
-//
-// On Amd64 and SysV, RSP+8 is aligned on entry to the function (before
-// prolog has run). This means that in RBP-based frames RBP will be 16-byte
-// aligned. For RSP-based frames these are only sometimes aligned, depending
-// on the frame size.
-//
-bool CodeGen::IsSimdLocalAligned(LclVarDsc* lcl)
+bool CodeGen::IsVectorLocalAligned(LclVarDsc* lcl)
 {
+    assert(varTypeIsVec(lcl->GetType()));
+
 #ifndef FEATURE_SIMD
     return false;
 #else
-    if (!varTypeIsSIMD(lcl->GetType()))
-    {
-        return false;
-    }
-
-    int alignment = static_cast<int>(lcl->GetVectorTypePreferredAlignment());
+    int alignment = static_cast<int>(varTypeVecAlign(lcl->GetType()));
 
     if (alignment > STACK_ALIGN)
     {
@@ -5357,9 +5327,8 @@ bool CodeGen::IsSimdLocalAligned(LclVarDsc* lcl)
     bool rbpBased;
     int  off = compiler->lvaLclFrameAddress(lcl, &rbpBased);
 
-    // On SysV and Winx64 ABIs RSP+8 will be 16-byte aligned at the
-    // first instruction of a function. If our frame is RBP based
-    // then RBP will always be 16 bytes aligned, so we can simply
+    // On x64 ABIs RSP+8 will be 16-byte aligned at the first instruction of a function.
+    // If our frame is RBP based then RBP will always be 16 bytes aligned, so we can simply
     // check the offset.
     if (rbpBased)
     {
@@ -5377,13 +5346,11 @@ bool CodeGen::IsSimdLocalAligned(LclVarDsc* lcl)
 #endif
 }
 
-//-----------------------------------------------------------------------------
-// genPoisonFrame: Generate code that places a recognizable value into address exposed variables.
+// Generate code that places a recognizable value into address exposed variables.
 //
-// Remarks:
-//   This function emits code to poison address exposed non-zero-inited local variables. We expect this function
-//   to be called when emitting code for the scratch BB that comes right after the prolog.
-//   The variables are poisoned using 0xcdcdcdcd.
+// This function emits code to poison address exposed non-zero-inited local variables. We expect this function
+// to be called when emitting code for the scratch BB that comes right after the prolog.
+// The variables are poisoned using 0xcdcdcdcd.
 void CodeGen::genPoisonFrame(regMaskTP regLiveIn)
 {
     assert(compiler->compShouldPoisonFrame());

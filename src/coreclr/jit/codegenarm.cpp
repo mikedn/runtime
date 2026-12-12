@@ -1035,23 +1035,23 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         return;
     }
 
-    var_types lclRegType = lcl->GetRegisterType(store);
+    var_types type = lcl->GetRegisterType(store);
 
     RegNum srcReg = UseReg(src);
     RegNum dstReg = store->GetRegNum();
 
     if (dstReg == REG_NA)
     {
-        GetEmitter()->Ins_R_S(ins_Store(lclRegType), emitTypeSize(lclRegType), srcReg, GetStackAddrMode(lcl, 0));
+        GetEmitter()->Ins_R_S(ins_Store(type), emitTypeSize(type), srcReg, GetStackAddrMode(lcl, 0));
         liveness.UpdateLife(this, store);
         lcl->SetRegNum(REG_STK);
 
         return;
     }
 
-    if ((dstReg != srcReg) || (varActualType(lclRegType) != varActualType(src->GetType())))
+    if ((dstReg != srcReg) || (varActualType(type) != varActualType(src->GetType())))
     {
-        GetEmitter()->emitIns_Mov(ins_Copy(lclRegType), emitActualTypeSize(lclRegType), dstReg, srcReg,
+        GetEmitter()->emitIns_Mov(ins_Copy(type), emitActualTypeSize(type), dstReg, srcReg,
                                   /*canSkip*/ true);
     }
 

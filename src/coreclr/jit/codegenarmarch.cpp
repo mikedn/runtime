@@ -141,7 +141,7 @@ void CodeGen::inst_BitCast(var_types dstType, RegNum dstReg, var_types srcType, 
     assert(varTypeUsesFloatReg(srcType) == genIsValidFloatReg(srcReg));
     assert(varTypeUsesFloatReg(dstType) == genIsValidFloatReg(dstReg));
 
-    instruction ins = ins_Copy(srcReg, dstType);
+    instruction ins = ins_Copy(dstType, srcReg);
     GetEmitter()->emitIns_Mov(ins, emitTypeSize(dstType), dstReg, srcReg, /* canSkip */ true);
 }
 
@@ -1419,7 +1419,7 @@ void CodeGen::GenCall(GenTreeCall* call)
                 RegNum    returnReg    = call->GetRetDesc()->GetRegNum(i);
                 RegNum    allocatedReg = call->GetRegNum(i);
 
-                emit.emitIns_Mov(ins_Copy(returnReg, regType), emitActualTypeSize(regType), allocatedReg, returnReg,
+                emit.emitIns_Mov(ins_Copy(regType, returnReg), emitActualTypeSize(regType), allocatedReg, returnReg,
                                  /* canSkip */ true);
             }
         }
@@ -1462,7 +1462,7 @@ void CodeGen::GenCall(GenTreeCall* call)
                 if (call->GetRegNum() != returnReg)
             {
                 {
-                    emit.emitIns_Mov(ins_Copy(returnReg, returnType), emitActualTypeSize(returnType), call->GetRegNum(),
+                    emit.emitIns_Mov(ins_Copy(returnType, returnReg), emitActualTypeSize(returnType), call->GetRegNum(),
                                      returnReg, /* canSkip */ false);
                 }
             }
@@ -2003,7 +2003,7 @@ void CodeGen::GenNegNot(GenTreeUnOp* node)
     assert(node->OperIs(GT_NEG, GT_NOT) && varTypeIsIntegral(node->GetType()));
     assert(node->GetRegNum() != REG_NA);
 
-    regNumber reg = UseReg(node->GetOp(0));
+    RegNum reg = UseReg(node->GetOp(0));
 
 #ifdef TARGET_ARM64
     instruction ins = node->OperIs(GT_NEG) ? INS_neg : INS_mvn;
@@ -2032,30 +2032,33 @@ instruction CodeGen::ins_Copy(var_types type)
     return INS_mov;
 }
 
-instruction CodeGen::ins_Copy(regNumber srcReg, var_types dstType)
+instruction CodeGen::ins_Copy(var_types type, RegNum srcReg)
 {
-    bool dstIsFloatReg = varTypeUsesFloatReg(dstType);
-    bool srcIsFloatReg = genIsValidFloatReg(srcReg);
+    bool dstIsFloat = varTypeUsesFloatReg(type);
 
-    if (srcIsFloatReg == dstIsFloatReg)
+    if (dstIsFloat == genIsValidFloatReg(srcReg))
     {
-        return ins_Copy(dstType);
+        return ins_Copy(type);
     }
 
-#ifdef TARGET_ARM64
-    return dstIsFloatReg ? INS_fmov : INS_mov;
-#else
-    if (dstIsFloatReg)
+    if (dstIsFloat)
     {
-        assert(dstType == TYP_FLOAT);
+#ifdef TARGET_ARM
+        assert(type == TYP_FLOAT);
         return INS_vmov_i2f;
+#else
+        return INS_fmov;
+#endif
     }
     else
     {
-        assert(dstType == TYP_INT);
+#ifdef TARGET_ARM
+        assert(type == TYP_INT);
         return INS_vmov_f2i;
-    }
+#else
+        return INS_mov;
 #endif
+    }
 }
 
 instruction CodeGen::ins_Conv(var_types dstType)
@@ -2071,48 +2074,59 @@ instruction CodeGen::ins_Conv(var_types dstType)
     return varTypeIsSmallUnsigned(dstType) ? INS_uxth : INS_sxth;
 }
 
-instruction CodeGen::ins_Load(var_types srcType, bool aligned)
+instruction CodeGen::ins_Load(var_types type, LclVarDsc* /*lcl*/)
 {
-    assert(srcType != TYP_STRUCT);
+    return ins_Load(type, false);
+}
+
+instruction CodeGen::ins_Load(var_types type, bool /*aligned*/)
+{
+    assert(type != TYP_STRUCT);
 
 #ifdef TARGET_ARM
-    if (varTypeUsesFloatReg(srcType))
+    if (varTypeUsesFloatReg(type))
     {
-        assert(!varTypeIsSIMD(srcType));
+        assert(!varTypeIsVec(type));
 
         return INS_vldr;
     }
 #endif
 
-    if (varTypeIsSmall(srcType))
+    if (varTypeIsSmall(type))
     {
-        if (varTypeIsByte(srcType))
+        if (varTypeIsByte(type))
         {
-            return varTypeIsSmallUnsigned(srcType) ? INS_ldrb : INS_ldrsb;
+            return varTypeIsSmallUnsigned(type) ? INS_ldrb : INS_ldrsb;
         }
 
-        assert(varTypeIsShort(srcType));
-        return varTypeIsSmallUnsigned(srcType) ? INS_ldrh : INS_ldrsh;
+        assert(varTypeIsShort(type));
+        return varTypeIsSmallUnsigned(type) ? INS_ldrh : INS_ldrsh;
     }
 
     return INS_ldr;
 }
 
-instruction CodeGen::ins_Store(var_types dstType, bool aligned)
+instruction CodeGen::ins_Store(var_types type, LclVarDsc* /*lcl*/)
 {
-    assert(dstType != TYP_STRUCT);
+    return ins_Store(type, false);
+}
+
+instruction CodeGen::ins_Store(var_types type, bool /*aligned*/)
+{
+    assert(type != TYP_STRUCT);
 
 #ifdef TARGET_ARM
-    if (varTypeUsesFloatReg(dstType))
+    if (varTypeUsesFloatReg(type))
     {
-        assert(!varTypeIsSIMD(dstType));
+        assert(!varTypeIsVec(type));
+
         return INS_vstr;
     }
 #endif
 
-    if (varTypeIsSmall(dstType))
+    if (varTypeIsSmall(type))
     {
-        return varTypeIsByte(dstType) ? INS_strb : INS_strh;
+        return varTypeIsByte(type) ? INS_strb : INS_strh;
     }
 
     return INS_str;

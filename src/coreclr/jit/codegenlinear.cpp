@@ -1273,7 +1273,7 @@ bool CodeGen::SpillRegCandidateLcl(GenTreeLclVar* lclVar)
             // a local may be allocated to a register that is not addressable at the granularity of the
             // local's defined type (e.g. x86).
             var_types   type = varActualType(lcl->GetRegisterType());
-            instruction ins  = ins_Store(type, IsSimdLocalAligned(lcl));
+            instruction ins  = ins_Store(type, lcl);
 
             GetEmitter()->emitIns_S_R(ins, emitTypeSize(type), lclVar->GetRegNum(), GetStackAddrMode(lcl, 0));
         }
@@ -1349,7 +1349,7 @@ RegNum CodeGen::UseRegCandidateLclLoad(GenTreeLclLoad* load)
     if (srcReg != REG_STK)
     {
         var_types dstType = lcl->GetRegisterType(load);
-        GetEmitter()->emitIns_Mov(ins_Copy(srcReg, dstType), emitActualTypeSize(dstType), dstReg, srcReg,
+        GetEmitter()->emitIns_Mov(ins_Copy(dstType, srcReg), emitActualTypeSize(dstType), dstReg, srcReg,
                                   /* canSkip */ true);
     }
 
@@ -1382,7 +1382,7 @@ void CodeGen::CopyReg(GenTreeCopyOrReload* copy)
     RegNum    dstReg  = copy->GetRegNum();
     var_types dstType = copy->GetType();
 
-    GetEmitter()->emitIns_Mov(ins_Copy(srcReg, dstType), emitActualTypeSize(dstType), dstReg, srcReg,
+    GetEmitter()->emitIns_Mov(ins_Copy(dstType, srcReg), emitActualTypeSize(dstType), dstReg, srcReg,
                               /* canSkip */ false);
 
     // If it is a last use, the local will be killed by UseReg, as usual, and DefReg will
@@ -1473,7 +1473,7 @@ void CodeGen::UnspillRegCandidateLclLoad(GenTreeLclLoad* node)
 
     RegNum dstReg = node->GetRegNum();
 
-    instruction ins = ins_Load(regType, IsSimdLocalAligned(lcl));
+    instruction ins = ins_Load(regType, lcl);
     GetEmitter()->emitIns_R_S(ins, emitTypeSize(regType), dstReg, GetStackAddrMode(lcl, 0));
 
     liveness.Unspill(this, lcl, node, dstReg, regType);
@@ -1589,7 +1589,7 @@ RegNum CodeGen::CopyReg(GenTreeCopyOrReload* copy, unsigned regIndex)
     assert(srcReg != dstReg);
 
     var_types type = src->GetMultiRegType(compiler, regIndex);
-    GetEmitter()->emitIns_Mov(ins_Copy(srcReg, type), emitActualTypeSize(type), dstReg, srcReg, /* canSkip */ false);
+    GetEmitter()->emitIns_Mov(ins_Copy(type, srcReg), emitActualTypeSize(type), dstReg, srcReg, /* canSkip */ false);
 
     liveness.SetGCRegType(dstReg, type);
 
@@ -2004,10 +2004,7 @@ void CodeGen::SpillLclStoreReg(LclVarDsc* lcl, GenTreeLclStore* store)
 {
     var_types type = lcl->GetRegisterType(store);
 
-    assert(!lcl->lvNormalizeOnStore() || (type == TYP_INT));
-
-    GetEmitter()->emitIns_S_R(ins_Store(type, IsSimdLocalAligned(lcl)), emitTypeSize(type), store->GetRegNum(),
-                              GetStackAddrMode(lcl, 0));
+    GetEmitter()->emitIns_S_R(ins_Store(type, lcl), emitTypeSize(type), store->GetRegNum(), GetStackAddrMode(lcl, 0));
 }
 
 void CodeGen::DefCallRegs(GenTreeCall* call)

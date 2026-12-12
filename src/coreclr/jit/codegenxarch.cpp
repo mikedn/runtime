@@ -551,7 +551,7 @@ void CodeGen::GenDblCon(GenTreeDblCon* node)
     DefReg(node);
 }
 
-void CodeGen::GenDblCon(GenTreeDblCon* node, regNumber reg, var_types type)
+void CodeGen::GenDblCon(GenTreeDblCon* node, RegNum reg, var_types type)
 {
     if (node->IsPositiveZero())
     {
@@ -3243,8 +3243,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
     {
         var_types type = lcl->GetRegisterType(load);
 
-        GetEmitter()->Ins_R_S(ins_Load(type, IsSimdLocalAligned(lcl)), emitTypeSize(type), load->GetRegNum(),
-                              GetStackAddrMode(lcl, 0));
+        GetEmitter()->Ins_R_S(ins_Load(type, lcl), emitTypeSize(type), load->GetRegNum(), GetStackAddrMode(lcl, 0));
     }
 
     DefLclLoadReg(load);
@@ -3355,7 +3354,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
     }
 #endif
 
-    var_types lclRegType = lcl->GetRegisterType(store);
+    var_types type = lcl->GetRegisterType(store);
 
 #ifdef DEBUG
     {
@@ -3368,9 +3367,9 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
             srcRegType = srcLclLoad->GetLcl()->GetRegisterType(srcLclLoad);
         }
 
-        assert(varTypeUsesFloatReg(lclRegType) == varTypeUsesFloatReg(srcRegType));
-        assert(!varTypeUsesFloatReg(lclRegType) || (emitTypeSize(lclRegType) == emitTypeSize(srcRegType)) ||
-               (varTypeIsVec(lclRegType) && (varTypeTargetVec(lclRegType) == varTypeTargetVec(srcRegType))));
+        assert(varTypeUsesFloatReg(type) == varTypeUsesFloatReg(srcRegType));
+        assert(!varTypeUsesFloatReg(type) || (emitTypeSize(type) == emitTypeSize(srcRegType)) ||
+               (varTypeIsVec(type) && (varTypeTargetVec(type) == varTypeTargetVec(srcRegType))));
     }
 #endif
 
@@ -3379,33 +3378,32 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
     if (dstReg == REG_NA)
     {
 #ifdef FEATURE_SIMD
-        if (lclRegType == TYP_SIMD12)
+        if (type == TYP_SIMD12)
         {
             StoreSIMD12(store, src);
         }
         else
 #endif
         {
-            bool          isAligned = IsSimdLocalAligned(lcl);
-            StackAddrMode s         = GetStackAddrMode(lcl, 0);
-            instruction   ins       = ins_Store(lclRegType, isAligned);
-            emitAttr      attr      = emitTypeSize(lclRegType);
+            StackAddrMode s    = GetStackAddrMode(lcl, 0);
+            instruction   ins  = ins_Store(type, lcl);
+            emitAttr      attr = emitTypeSize(type);
 
             if (src->isContained())
             {
                 if (src->OperIs(GT_BITCAST))
                 {
                     GenTree*  bitCastSrc     = src->AsUnOp()->GetOp(0);
-                    var_types bitCastSrcType = bitCastSrc->GetType();
+                    var_types bitCastSrcType = varActualType(bitCastSrc->GetType());
                     RegNum    bitCastSrcReg  = UseReg(bitCastSrc);
 
-                    ins = ins_Store(bitCastSrcType, isAligned);
+                    ins = ins_Store(bitCastSrcType, lcl);
 
                     GetEmitter()->Ins_S_R(ins, attr, bitCastSrcReg, s);
                 }
                 else if (src->OperIsRMWMemOp())
                 {
-                    GenStoreLclRMW(lclRegType, s, src);
+                    GenStoreLclRMW(type, s, src);
                 }
                 else
                 {
@@ -3450,15 +3448,15 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
             var_types bitCastSrcType = bitCastSrc->GetType();
             RegNum    bitCastSrcReg  = UseReg(bitCastSrc);
 
-            inst_BitCast(lclRegType, dstReg, bitCastSrcType, bitCastSrc->GetRegNum());
+            inst_BitCast(type, dstReg, bitCastSrcType, bitCastSrcReg);
         }
         else if (GenTreeIntCon* intCon = src->IsIntCon())
         {
-            GenIntCon(intCon, dstReg, lclRegType);
+            GenIntCon(intCon, dstReg, type);
         }
         else
         {
-            GenDblCon(src->AsDblCon(), dstReg, lclRegType);
+            GenDblCon(src->AsDblCon(), dstReg, type);
         }
     }
     else
@@ -3490,21 +3488,36 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         // Alternative: never generate LCL_STORE with mismatched source GC type.
         // Use BITCAST when this happens (rarely anyway) and let it deal with it.
 
-        if ((dstReg != srcReg) || (lclRegType != varActualType(src->GetType())) || varTypeIsSmall(lclRegType))
+        if ((dstReg != srcReg) || (type != varActualType(src->GetType())) || varTypeIsSmall(type))
         {
             // TODO-MIKE-Review: ARM and ARM64 don't seem to be doing the "extend" thing.
             // Stores to "NormalizeOnStore" locals should have been widened to INT and
             // "NormalizeOnLoad" locals are usually not register candidates. With the
             // exception of parameters, but those being "NormalizeOnLoad" have widening
             // casts on loads, so widening here is redundant.
-            instruction ins  = ins_Move_Extend(lclRegType);
-            emitAttr    attr = emitTypeSize(lclRegType);
+            instruction ins  = ins_Move_Extend(type);
+            emitAttr    attr = emitTypeSize(type);
 
             GetEmitter()->emitIns_Mov(ins, attr, dstReg, srcReg, /*canSkip*/ true);
         }
     }
 
     DefLclStoreReg(store);
+}
+
+instruction CodeGen::ins_Move_Extend(var_types type)
+{
+    if (varTypeUsesFloatReg(type))
+    {
+        return INS_movaps;
+    }
+
+    if (varTypeIsSmall(type))
+    {
+        return varTypeIsSmallUnsigned(type) ? INS_movzx : INS_movsx;
+    }
+
+    return INS_mov;
 }
 
 #ifdef UNIX_AMD64_ABI
@@ -4460,7 +4473,7 @@ void CodeGen::GenCall(GenTreeCall* call)
                     RegNum    returnReg    = call->GetRetDesc()->GetRegNum(i);
                     RegNum    allocatedReg = call->GetRegNum(i);
 
-                    emit.emitIns_Mov(ins_Copy(returnReg, regType), emitActualTypeSize(regType), allocatedReg, returnReg,
+                    emit.emitIns_Mov(ins_Copy(regType, returnReg), emitActualTypeSize(regType), allocatedReg, returnReg,
                                      /* canSkip */ true);
                 }
 
@@ -4499,7 +4512,7 @@ void CodeGen::GenCall(GenTreeCall* call)
                     returnReg = REG_INTRET;
                 }
 
-                emit.emitIns_Mov(ins_Copy(returnReg, returnType), emitActualTypeSize(returnType), call->GetRegNum(),
+                emit.emitIns_Mov(ins_Copy(returnType, returnReg), emitActualTypeSize(returnType), call->GetRegNum(),
                                  returnReg, /* canSkip */ true);
             }
 
@@ -4917,7 +4930,7 @@ void CodeGen::GenIntCompare(GenTreeOp* cmp)
                 emitAttr attr = emitActualTypeSize(type1);
                 RegNum   reg1 = op1->GetRegNum();
 
-                GetEmitter()->emitIns_Mov(ins_Copy(reg1, type1), attr, dstReg, reg1, /*canSkip*/ true);
+                GetEmitter()->emitIns_Mov(ins_Copy(type1, reg1), attr, dstReg, reg1, /*canSkip*/ true);
 
                 if (cmp->OperIs(GT_GE))
                 {
@@ -5583,7 +5596,7 @@ void CodeGen::inst_BitCast(var_types dstType, regNumber dstReg, var_types srcTyp
     assert(varTypeUsesFloatReg(srcType) == genIsValidFloatReg(srcReg));
     assert(varTypeUsesFloatReg(dstType) == genIsValidFloatReg(dstReg));
 
-    GetEmitter()->emitIns_Mov(ins_Copy(srcReg, dstType), emitActualTypeSize(dstType), dstReg, srcReg,
+    GetEmitter()->emitIns_Mov(ins_Copy(dstType, srcReg), emitActualTypeSize(dstType), dstReg, srcReg,
                               /* canSkip */ true);
 }
 
@@ -5664,9 +5677,8 @@ void CodeGen::GenBitCast(GenTreeUnOp* bitcast)
     if (!src->isUsedFromReg())
     {
         UseRMRegs(src);
-        LclVarDsc*  lcl = src->AsLclLoad()->GetLcl();
-        instruction ins = ins_Load(dstType, IsSimdLocalAligned(lcl));
-        emit.Ins_R_S(ins, emitTypeSize(dstType), dstReg, GetStackAddrMode(lcl, 0));
+        LclVarDsc* lcl = src->AsLclLoad()->GetLcl();
+        emit.Ins_R_S(ins_Load(dstType), emitTypeSize(dstType), dstReg, GetStackAddrMode(lcl, 0));
     }
     else
     {
@@ -6582,7 +6594,7 @@ void CodeGen::GenPutArgReg(GenTreeUnOp* putArg)
     assert(type != TYP_LONG);
 #endif
 
-    GetEmitter()->emitIns_Mov(ins_Copy(srcReg, type), emitActualTypeSize(type), argReg, srcReg, /* canSkip */ true);
+    GetEmitter()->emitIns_Mov(ins_Copy(type, srcReg), emitActualTypeSize(type), argReg, srcReg, /* canSkip */ true);
     DefReg(putArg);
 }
 
@@ -8247,16 +8259,35 @@ instruction CodeGen::ins_Copy(var_types type)
     return varTypeUsesFloatReg(type) ? INS_movaps : INS_mov;
 }
 
-instruction CodeGen::ins_Copy(regNumber srcReg, var_types dstType)
+instruction CodeGen::ins_Copy(var_types type, RegNum srcReg)
 {
-    return varTypeUsesFloatReg(dstType) != genIsValidFloatReg(srcReg) ? INS_movd : ins_Copy(dstType);
+    return varTypeUsesFloatReg(type) != genIsValidFloatReg(srcReg) ? INS_movd : ins_Copy(type);
 }
 
-instruction CodeGen::ins_Move_Extend(var_types type)
+instruction CodeGen::ins_Load(var_types type, LclVarDsc* lcl)
 {
-    if (varTypeUsesFloatReg(type))
+    return ins_Load(type, varTypeIsVec(type) && IsVectorLocalAligned(lcl));
+}
+
+instruction CodeGen::ins_Load(var_types type, bool aligned)
+{
+    assert(type != TYP_STRUCT);
+
+#ifdef FEATURE_SIMD
+    if (varTypeIsVec(type))
     {
-        return INS_movaps;
+        if (type == TYP_SIMD8)
+        {
+            return INS_movsd;
+        }
+
+        return aligned ? INS_movaps : INS_movups;
+    }
+#endif
+
+    if (varTypeIsFloating(type))
+    {
+        return type == TYP_DOUBLE ? INS_movsd : INS_movss;
     }
 
     if (varTypeIsSmall(type))
@@ -8267,43 +8298,19 @@ instruction CodeGen::ins_Move_Extend(var_types type)
     return INS_mov;
 }
 
-instruction CodeGen::ins_Load(var_types srcType, bool aligned)
+instruction CodeGen::ins_Store(var_types type, LclVarDsc* lcl)
 {
-    assert(srcType != TYP_STRUCT);
-
-#ifdef FEATURE_SIMD
-    if (varTypeIsVec(srcType))
-    {
-        if (srcType == TYP_SIMD8)
-        {
-            return INS_movsd;
-        }
-
-        return aligned ? INS_movaps : INS_movups;
-    }
-#endif
-
-    if (varTypeIsFloating(srcType))
-    {
-        return srcType == TYP_DOUBLE ? INS_movsd : INS_movss;
-    }
-
-    if (varTypeIsSmall(srcType))
-    {
-        return varTypeIsSmallUnsigned(srcType) ? INS_movzx : INS_movsx;
-    }
-
-    return INS_mov;
+    return ins_Store(type, varTypeIsVec(type) && IsVectorLocalAligned(lcl));
 }
 
-instruction CodeGen::ins_Store(var_types dstType, bool aligned)
+instruction CodeGen::ins_Store(var_types type, bool aligned)
 {
-    assert(dstType != TYP_STRUCT);
+    assert(type != TYP_STRUCT);
 
 #ifdef FEATURE_SIMD
-    if (varTypeIsSIMD(dstType))
+    if (varTypeIsVec(type))
     {
-        if (dstType == TYP_SIMD8)
+        if (type == TYP_SIMD8)
         {
             return INS_movsd;
         }
@@ -8312,9 +8319,9 @@ instruction CodeGen::ins_Store(var_types dstType, bool aligned)
     }
 #endif
 
-    if (varTypeIsFloating(dstType))
+    if (varTypeIsFloating(type))
     {
-        return dstType == TYP_DOUBLE ? INS_movsd : INS_movss;
+        return type == TYP_DOUBLE ? INS_movsd : INS_movss;
     }
 
     return INS_mov;
