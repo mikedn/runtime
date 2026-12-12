@@ -2183,6 +2183,7 @@ void X86Emitter::emitIns_Mov(Ins ins, InsAttr attr, RegNum dstReg, RegNum srcReg
 
     if (IsRedundantMov(ins, attr, dstReg, srcReg, canSkip))
     {
+        JITDUMP("Skipping redundant '%s %s, %s'\n", insName(ins), RegName(dstReg, attr), RegName(srcReg, attr));
         return;
     }
 

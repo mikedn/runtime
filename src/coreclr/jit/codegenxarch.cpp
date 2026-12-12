@@ -3481,43 +3481,18 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         //                ; emits a useless IF_GC_REG instruction
         //
         // Deal with this here, where we can check the source type. This should probably
-        // be moved to emitIns_Mov, but first the "extend" crap needs to be dealt with,
-        // so code can be more easily shared with ARM and ARM64 and other places that may
-        // need this (basically all reg-to-reg copies).
+        // be moved to emitIns_Mov.
         //
         // Alternative: never generate LCL_STORE with mismatched source GC type.
         // Use BITCAST when this happens (rarely anyway) and let it deal with it.
 
-        if ((dstReg != srcReg) || (type != varActualType(src->GetType())) || varTypeIsSmall(type))
+        if ((dstReg != srcReg) || (varActualType(type) != varActualType(src->GetType())))
         {
-            // TODO-MIKE-Review: ARM and ARM64 don't seem to be doing the "extend" thing.
-            // Stores to "NormalizeOnStore" locals should have been widened to INT and
-            // "NormalizeOnLoad" locals are usually not register candidates. With the
-            // exception of parameters, but those being "NormalizeOnLoad" have widening
-            // casts on loads, so widening here is redundant.
-            instruction ins  = ins_Move_Extend(type);
-            emitAttr    attr = emitTypeSize(type);
-
-            GetEmitter()->emitIns_Mov(ins, attr, dstReg, srcReg, /*canSkip*/ true);
+            GetEmitter()->emitIns_Mov(ins_Copy(type), emitActualTypeSize(type), dstReg, srcReg, /*canSkip*/ true);
         }
     }
 
     DefLclStoreReg(store);
-}
-
-instruction CodeGen::ins_Move_Extend(var_types type)
-{
-    if (varTypeUsesFloatReg(type))
-    {
-        return INS_movaps;
-    }
-
-    if (varTypeIsSmall(type))
-    {
-        return varTypeIsSmallUnsigned(type) ? INS_movzx : INS_movsx;
-    }
-
-    return INS_mov;
 }
 
 #ifdef UNIX_AMD64_ABI

@@ -929,7 +929,6 @@ public:
     static instruction ins_Copy(var_types type);
     static instruction ins_Copy(var_types type, RegNum srcReg);
 #ifdef TARGET_XARCH
-    static instruction ins_Move_Extend(var_types type);
     static instruction ins_FloatCompare(var_types type);
 #endif
 

@@ -1525,19 +1525,15 @@ void LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* node)
             break;
 
 #ifdef TARGET_X86
-        case NI_SSE42_Crc32:
-        case NI_SSE42_X64_Crc32:
-            // TODO-XArch-Cleanup: Currently we use the BaseType to bring the type of the second argument
-            // to the code generator. We may want to encode the overload info in another way.
+        case NI_SSE42_CRC32B:
             assert(numOps == 2);
             assert(isRMW);
 
-            // CRC32 may operate over "byte" but on x86 only RBM_BYTE_REGS can be used as byte registers.
             tgtPrefUse = BuildUse(op1);
-            BuildDelayFreeOperandUses(op2, op1, varTypeIsByte(baseType) ? allByteRegs() : RBM_NONE);
+            BuildDelayFreeOperandUses(op2, op1, allByteRegs());
             buildUses = false;
             break;
-#endif // TARGET_X86
+#endif
 
         case NI_BMI2_MultiplyNoFlags:
         case NI_BMI2_X64_MultiplyNoFlags:

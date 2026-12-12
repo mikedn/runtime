@@ -3675,6 +3675,14 @@ void LinearScan::BuildLclStoreCommon(GenTreeLclRef* store)
         }
 #endif // TARGET_XARCH
     }
+#ifdef TARGET_X86
+    else if (store->TypeIs(TYP_STRUCT))
+    {
+        assert(src->IsCall());
+
+        BuildUse(src, varTypeIsByte(lcl->GetRegisterType(store)) ? allByteRegs() : RBM_NONE);
+    }
+#endif
     else
     {
         singleUseRef = BuildUse(src X86_ARG(varTypeIsByte(store->GetType()) ? allByteRegs() : RBM_NONE));
