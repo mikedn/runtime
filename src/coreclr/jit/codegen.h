@@ -98,16 +98,9 @@ private:
 
     void genMarkLabelsForCodegen();
 
-    regNumber genFramePointerReg()
+    RegNum genFramePointerReg() const
     {
-        if (isFramePointerUsed())
-        {
-            return REG_FPBASE;
-        }
-        else
-        {
-            return REG_SPBASE;
-        }
+        return isFramePointerUsed() ? REG_FPBASE : REG_SPBASE;
     }
 
     void GenBoundsCheck(GenTreeBoundsChk* bndsChk);
@@ -120,9 +113,9 @@ private:
 #ifdef TARGET_ARMARCH
     // On some targets such as the ARM we may need to have an extra reserved register
     // that is used when addressing stack based locals and stack based temps.
-    // This method returns the regNumber that should be used when an extra register
+    // This method returns the register that should be used when an extra register
     // is needed to access the stack based locals and stack based temps.
-    regNumber rsGetRsvdReg()
+    RegNum rsGetRsvdReg()
     {
         // We should have already added this register to the mask
         // of reserved registers in regSet.rdMaskResvd
@@ -234,46 +227,36 @@ public:
 #ifdef TARGET_ARM64
     bool genInstrWithConstant(instruction ins,
                               emitAttr    attr,
-                              regNumber   reg1,
-                              regNumber   reg2,
+                              RegNum      reg1,
+                              RegNum      reg2,
                               ssize_t     imm,
-                              regNumber   tmpReg,
+                              RegNum      tmpReg,
                               bool        inUnwindRegion = false);
 
-    void genStackPointerAdjustment(ssize_t spAdjustment, regNumber tmpReg, bool* pTmpRegIsZero, bool reportUnwindData);
+    void genStackPointerAdjustment(ssize_t spAdjustment, RegNum tmpReg, bool* pTmpRegIsZero, bool reportUnwindData);
 
-    void genPrologSaveRegPair(regNumber reg1,
-                              regNumber reg2,
-                              int       spOffset,
-                              int       spDelta,
-                              bool      useSaveNextPair,
-                              regNumber tmpReg,
-                              bool*     pTmpRegIsZero);
+    void genPrologSaveRegPair(
+        RegNum reg1, RegNum reg2, int spOffset, int spDelta, bool useSaveNextPair, RegNum tmpReg, bool* pTmpRegIsZero);
 
-    void genPrologSaveReg(regNumber reg1, int spOffset, int spDelta, regNumber tmpReg, bool* pTmpRegIsZero);
+    void genPrologSaveReg(RegNum reg1, int spOffset, int spDelta, RegNum tmpReg, bool* pTmpRegIsZero);
 
-    void genEpilogRestoreRegPair(regNumber reg1,
-                                 regNumber reg2,
-                                 int       spOffset,
-                                 int       spDelta,
-                                 bool      useSaveNextPair,
-                                 regNumber tmpReg,
-                                 bool*     pTmpRegIsZero);
+    void genEpilogRestoreRegPair(
+        RegNum reg1, RegNum reg2, int spOffset, int spDelta, bool useSaveNextPair, RegNum tmpReg, bool* pTmpRegIsZero);
 
-    void genEpilogRestoreReg(regNumber reg1, int spOffset, int spDelta, regNumber tmpReg, bool* pTmpRegIsZero);
+    void genEpilogRestoreReg(RegNum reg1, int spOffset, int spDelta, RegNum tmpReg, bool* pTmpRegIsZero);
 
     // A simple struct to keep register pairs for prolog and epilog.
     struct RegPair
     {
-        regNumber reg1;
-        regNumber reg2;
-        bool      useSaveNextPair;
+        RegNum reg1;
+        RegNum reg2;
+        bool   useSaveNextPair;
 
-        RegPair(regNumber reg1) : reg1(reg1), reg2(REG_NA), useSaveNextPair(false)
+        RegPair(RegNum reg1) : reg1(reg1), reg2(REG_NA), useSaveNextPair(false)
         {
         }
 
-        RegPair(regNumber reg1, regNumber reg2) : reg1(reg1), reg2(reg2), useSaveNextPair(false)
+        RegPair(RegNum reg1, RegNum reg2) : reg1(reg1), reg2(reg2), useSaveNextPair(false)
         {
             assert(reg2 == REG_NEXT(reg1));
         }
@@ -290,7 +273,7 @@ public:
     void genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowestCalleeSavedOffset, int spDelta);
     void genRestoreCalleeSavedRegistersHelp(regMaskTP regsToRestoreMask, int lowestCalleeSavedOffset, int spDelta);
 
-    void PrologPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroed);
+    void PrologPushCalleeSavedRegisters(RegNum initReg, bool* pInitRegZeroed);
 #else
     void PrologPushCalleeSavedRegisters();
 #endif
@@ -305,13 +288,13 @@ public:
     void genPoisonFrame(regMaskTP bbRegLiveIn);
 
 #ifdef TARGET_ARM
-    void genInstrWithConstant(instruction ins, regNumber reg1, regNumber reg2, int32_t imm, regNumber tmpReg);
-    void genStackPointerAdjustment(int32_t spAdjustment, regNumber tmpReg);
+    void genInstrWithConstant(instruction ins, RegNum reg1, RegNum reg2, int32_t imm, RegNum tmpReg);
+    void genStackPointerAdjustment(int32_t spAdjustment, RegNum tmpReg);
     void genPushFltRegs(regMaskTP regMask);
     void genPopFltRegs(regMaskTP regMask);
     regMaskTP genStackAllocRegisterMask(unsigned frameSize, regMaskTP maskCalleeSavedFloat);
     void genFreeLclFrame(unsigned frameSize, bool* pUnwindStarted);
-    void genMov32RelocatableDisplacement(insGroup* block, regNumber reg);
+    void genMov32RelocatableDisplacement(insGroup* block, RegNum reg);
     void genMov32RelocatableDataLabel(RegNum reg, ConstData* data);
 
     bool genUsedPopToReturn; // True if we use the pop into PC to return,
@@ -444,7 +427,7 @@ public:
     void genFuncletEpilog();
     void genCaptureFuncletPrologEpilogInfo();
 
-    void PrologSetPSPSym(regNumber initReg, bool* pInitRegZeroed);
+    void PrologSetPSPSym(RegNum initReg, bool* pInitRegZeroed);
 
     void genUpdateCurrentFunclet(BasicBlock* block);
 #ifdef TARGET_ARM
@@ -461,8 +444,8 @@ public:
 #endif
 
 #ifdef TARGET_X86
-    var_types PushTempReg(regNumber reg);
-    void PopTempReg(regNumber reg, var_types type);
+    var_types PushTempReg(RegNum reg);
+    void PopTempReg(RegNum reg, var_types type);
 #endif
 
     void genIPmappingAdd(IL_OFFSETX offset, bool isLabel);
@@ -503,8 +486,8 @@ private:
     void GenIntCon(GenTreeIntCon* node);
     void GenDblCon(GenTreeDblCon* node);
 #ifdef TARGET_XARCH
-    void GenIntCon(GenTreeIntCon* node, regNumber reg, var_types type);
-    void GenDblCon(GenTreeDblCon* node, regNumber reg, var_types type);
+    void GenIntCon(GenTreeIntCon* node, RegNum reg, var_types type);
+    void GenDblCon(GenTreeDblCon* node, RegNum reg, var_types type);
 #endif
     void GenNode(GenTree* node, BasicBlock* block);
 #ifndef JIT32_GCENCODER
@@ -544,7 +527,7 @@ private:
 #endif
 
     void GenBitCast(GenTreeUnOp* bitcast);
-    void inst_BitCast(var_types dstType, regNumber dstReg, var_types srcType, regNumber srcReg);
+    void inst_BitCast(var_types dstType, RegNum dstReg, var_types srcType, RegNum srcReg);
 
     void GenCkfinite(GenTree* node);
     void GenCompare(GenTreeOp* node);
@@ -616,15 +599,16 @@ private:
 
     void SpillNodeReg(GenTree* node, var_types regType, unsigned regIndex);
     X86_ONLY(void SpillST0(GenTreeCall* call);)
-    void UnspillNodeReg(GenTree* node, regNumber reg, unsigned regIndex);
+    void UnspillNodeReg(GenTree* node, RegNum reg, unsigned regIndex);
     X86_ONLY(void UnspillST0(GenTree* node);)
     void DefReg(GenTree* node);
-    void DefLclReg(GenTreeLclVar* lclVar);
+    void DefLclLoadReg(GenTreeLclLoad* load);
+    void DefLclStoreReg(GenTreeLclStore* store);
     void DefCallRegs(GenTreeCall* call);
 #ifndef TARGET_64BIT
     void DefLongRegs(GenTree* node);
 #endif
-    void SpillLclReg(LclVarDsc* lcl, GenTreeLclVar* lclNode);
+    void SpillLclStoreReg(LclVarDsc* lcl, GenTreeLclStore* store);
     void UnspillRegIfNeeded(GenTree* node);
     void UnspillRegCandidateLclLoad(GenTreeLclLoad* node);
     void UnspillRegIfNeeded(GenTree* node, unsigned regIndex);
@@ -806,17 +790,17 @@ private:
     void GenReturn(GenTree* ret, BasicBlock* block);
 
 #ifdef TARGET_ARM
-    void genStackPointerConstantAdjustment(int32_t spDelta, regNumber regTmp);
-    void genStackPointerConstantAdjustmentWithProbe(int32_t spDelta, regNumber regTmp);
-    int32_t genStackPointerConstantAdjustmentLoopWithProbe(int32_t spDelta, regNumber regTmp);
+    void genStackPointerConstantAdjustment(int32_t spDelta, RegNum regTmp);
+    void genStackPointerConstantAdjustmentWithProbe(int32_t spDelta, RegNum regTmp);
+    int32_t genStackPointerConstantAdjustmentLoopWithProbe(int32_t spDelta, RegNum regTmp);
 #else
-    void genStackPointerConstantAdjustment(ssize_t spDelta, regNumber regTmp);
-    void genStackPointerConstantAdjustmentWithProbe(ssize_t spDelta, regNumber regTmp);
-    target_ssize_t genStackPointerConstantAdjustmentLoopWithProbe(ssize_t spDelta, regNumber regTmp);
+    void genStackPointerConstantAdjustment(ssize_t spDelta, RegNum regTmp);
+    void genStackPointerConstantAdjustmentWithProbe(ssize_t spDelta, RegNum regTmp);
+    target_ssize_t genStackPointerConstantAdjustmentLoopWithProbe(ssize_t spDelta, RegNum regTmp);
 #endif
 
 #ifdef TARGET_XARCH
-    void genStackPointerDynamicAdjustmentWithProbe(regNumber regSpDelta, regNumber regTmp);
+    void genStackPointerDynamicAdjustmentWithProbe(RegNum regSpDelta, RegNum regTmp);
 #endif
 
     void GenLclAlloc(GenTreeUnOp* node);
@@ -939,27 +923,27 @@ public:
 #endif
     static instruction ins_Load(var_types srcType, bool aligned = false);
     static instruction ins_Store(var_types dstType, bool aligned = false);
-    static instruction ins_StoreFromSrc(regNumber srcReg, var_types dstType, bool aligned = false);
+    static instruction ins_StoreFromSrc(RegNum srcReg, var_types dstType, bool aligned = false);
     static instruction ins_Copy(var_types type);
-    static instruction ins_Copy(regNumber srcReg, var_types dstType);
+    static instruction ins_Copy(RegNum srcReg, var_types dstType);
 #ifdef TARGET_XARCH
     static instruction ins_Move_Extend(var_types type);
     static instruction ins_FloatCompare(var_types type);
 #endif
 
-    void instGen_Set_Reg_To_Zero(emitAttr size, regNumber reg);
-    void instGen_Set_Reg_To_Addr(regNumber reg,
+    void instGen_Set_Reg_To_Zero(emitAttr size, RegNum reg);
+    void instGen_Set_Reg_To_Addr(RegNum reg,
                                  void* addr DEBUGARG(void* handle = nullptr)
                                      DEBUGARG(HandleKind handleKind = HandleKind::None));
-    void instGen_Set_Reg_To_Reloc(regNumber reg,
+    void instGen_Set_Reg_To_Reloc(RegNum reg,
                                   void* addr DEBUGARG(void* handle = nullptr)
                                       DEBUGARG(HandleKind handleKind = HandleKind::None));
 #ifdef TARGET_ARMARCH
 #ifdef TARGET_ARM
-    void instGen_Set_Reg_To_Imm(regNumber reg, int32_t imm);
+    void instGen_Set_Reg_To_Imm(RegNum reg, int32_t imm);
 #endif
-    void instGen_Set_Reg_To_Imm(emitAttr  size,
-                                regNumber reg,
+    void instGen_Set_Reg_To_Imm(emitAttr size,
+                                RegNum   reg,
                                 ssize_t imm DEBUGARG(void* handle = nullptr)
                                     DEBUGARG(HandleKind handleKind = HandleKind::None));
 #endif
@@ -1011,7 +995,7 @@ public:
     };
 
     void inst_JCC(GenCondition condition, insGroup* label);
-    void inst_SETCC(GenCondition condition, var_types type, regNumber dstReg);
+    void inst_SETCC(GenCondition condition, var_types type, RegNum dstReg);
 
     INDEBUG(bool IsValidSourceType(var_types instrType, var_types sourceType);)
 

@@ -1955,61 +1955,58 @@ void CodeGen::DefReg(GenTree* node)
     }
 }
 
-void CodeGen::DefLclReg(GenTreeLclVar* lclVar)
+void CodeGen::DefLclLoadReg(GenTreeLclLoad* load)
 {
-    assert(lclVar->OperIs(GT_LCL_LOAD, GT_LCL_STORE) && !lclVar->IsMultiReg());
-    assert((lclVar->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
-    INDEBUG(lclVar->gtDebugFlags |= GTF_DEBUG_NODE_CG_PRODUCED;)
+    assert(load->OperIs(GT_LCL_LOAD) && !load->IsMultiReg());
+    assert((load->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
+    INDEBUG(load->gtDebugFlags |= GTF_DEBUG_NODE_CG_PRODUCED;)
 
-    LclVarDsc* lcl = lclVar->GetLcl();
+    LclVarDsc* lcl = load->GetLcl();
 
     assert(!lcl->IsIndependentPromoted());
+    assert(!lcl->IsRegCandidate());
 
-    if (lclVar->IsAnyRegSpill())
+    if (load->IsAnyRegSpill())
     {
-        if (!lcl->IsRegCandidate())
-        {
-            SpillNodeReg(lclVar, lclVar->GetType(), 0);
-            // TODO-MIKE-Review: Shouldn't this call UpdateLife too? Not being
-            // a register candidate does not imply lack of liveness.
-            return;
-        }
-
-        SpillLclReg(lcl, lclVar);
+        SpillNodeReg(load, load->GetType(), 0);
     }
-
-    if (lclVar->OperIs(GT_LCL_STORE))
+    else if (!load->IsLastUse(0))
     {
-        liveness.UpdateLife(this, lclVar);
-    }
-
-    if ((lclVar->GetRegNum() != REG_NA) && (!lcl->IsRegCandidate() || !lclVar->IsLastUse(0)))
-    {
-        liveness.SetGCRegType(lclVar->GetRegNum(), lclVar->GetType());
+        liveness.SetGCRegType(load->GetRegNum(), load->GetType());
     }
 }
 
-void CodeGen::SpillLclReg(LclVarDsc* lcl, GenTreeLclVar* lclNode)
+void CodeGen::DefLclStoreReg(GenTreeLclStore* store)
 {
-    assert(lclNode->OperIs(GT_LCL_STORE, GT_LCL_LOAD));
+    assert(store->OperIs(GT_LCL_STORE) && !store->IsMultiReg() && (store->GetRegNum() != REG_NA));
+    assert((store->gtDebugFlags & GTF_DEBUG_NODE_CG_PRODUCED) == 0);
+    INDEBUG(store->gtDebugFlags |= GTF_DEBUG_NODE_CG_PRODUCED;)
 
-    // We have a register candidate local that is marked with SPILL.
-    // This flag generally means that we need to spill this local.
-    // The exception is the case of a use of an EH/spill-at-single-def var use that is being "spilled"
-    // to the stack, indicated by SPILL (note that all EH local defs are always
-    // spilled, i.e. write-thru. Likewise, single-def vars that are spilled at its definitions).
-    // An EH or single-def var use is always valid on the stack (so we don't need to actually spill it),
-    // but the SPILL flag records the fact that the register value is going dead.
-    if (lclNode->OperIs(GT_LCL_LOAD) && lcl->IsAlwaysAliveInMemory())
+    LclVarDsc* lcl = store->GetLcl();
+
+    assert(!lcl->IsIndependentPromoted());
+    assert(lcl->IsRegCandidate());
+
+    if (store->IsAnyRegSpill())
     {
-        return;
+        SpillLclStoreReg(lcl, store);
     }
 
-    var_types type = lcl->GetRegisterType(lclNode);
+    liveness.UpdateLife(this, store);
 
-    assert(!lcl->lvNormalizeOnStore() || (type == varActualType(lcl->GetRegisterType())));
+    if (!store->IsLastUse(0))
+    {
+        liveness.SetGCRegType(store->GetRegNum(), store->GetType());
+    }
+}
 
-    GetEmitter()->emitIns_S_R(ins_Store(type, IsSimdLocalAligned(lcl)), emitTypeSize(type), lclNode->GetRegNum(),
+void CodeGen::SpillLclStoreReg(LclVarDsc* lcl, GenTreeLclStore* store)
+{
+    var_types type = lcl->GetRegisterType(store);
+
+    assert(!lcl->lvNormalizeOnStore() || (type == TYP_INT));
+
+    GetEmitter()->emitIns_S_R(ins_Store(type, IsSimdLocalAligned(lcl)), emitTypeSize(type), store->GetRegNum(),
                               GetStackAddrMode(lcl, 0));
 }
 

@@ -3247,7 +3247,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
                               GetStackAddrMode(lcl, 0));
     }
 
-    DefLclReg(load);
+    DefLclLoadReg(load);
 }
 
 void CodeGen::GenLclLoadFld(GenTreeLclLoadFld* load)
@@ -3504,7 +3504,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         }
     }
 
-    DefLclReg(store);
+    DefLclStoreReg(store);
 }
 
 #ifdef UNIX_AMD64_ABI
@@ -3547,7 +3547,7 @@ void CodeGen::GenLclStoreMultiRegVectorReg(GenTreeLclStore* store)
         emit.Ins_R_R(INS_movlhps, EA_16BYTE, dstReg, srcReg1);
     }
 
-    DefLclReg(store);
+    DefLclStoreReg(store);
 }
 
 void CodeGen::GenLclStoreMultiRegVectorMem(GenTreeLclStore* store)
@@ -3605,7 +3605,7 @@ void CodeGen::GenLclStoreMultiRegVectorReg(GenTreeLclStore* store)
     emit.emitIns_Mov(INS_movd, EA_4BYTE, tmpReg, srcReg1, false);
     emit.Ins_R_R(INS_unpcklps, EA_16BYTE, dstReg, tmpReg);
 
-    DefLclReg(store);
+    DefLclStoreReg(store);
 }
 
 void CodeGen::GenLclStoreMultiRegVectorMem(GenTreeLclStore* store)

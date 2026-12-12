@@ -1841,7 +1841,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
 
     GetEmitter()->Ins_R_S(ins_Load(type), emitActualTypeSize(type), load->GetRegNum(), GetStackAddrMode(lcl, 0));
 
-    DefLclReg(load);
+    DefLclLoadReg(load);
 }
 
 void CodeGen::GenLclLoadFld(GenTreeLclLoadFld* load)
@@ -2011,7 +2011,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
                                   /* canSkip */ true);
     }
 
-    DefLclReg(store);
+    DefLclStoreReg(store);
 }
 
 void CodeGen::GenLclStoreMultiRegVectorReg(GenTreeLclStore* store)
@@ -2036,7 +2036,7 @@ void CodeGen::GenLclStoreMultiRegVectorReg(GenTreeLclStore* store)
         GetEmitter()->emitIns_R_R_I_I(INS_mov, EA_4BYTE, dstReg, call->GetRegNum(regIndex), regIndex, 0);
     }
 
-    DefLclReg(store);
+    DefLclStoreReg(store);
 }
 
 void CodeGen::GenLclStoreMultiRegVectorMem(GenTreeLclStore* store)
