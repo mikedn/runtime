@@ -2930,6 +2930,8 @@ public:
         return (gtFlags & GTF_VAR_MULTIREG) != 0;
     }
 
+    var_types GetRegType() const;
+
     DECLARE_DEBUGGABLE_GENTREE(GenTreeLclVar, GenTreeLclRef)
 };
 

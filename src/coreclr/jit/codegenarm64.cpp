@@ -1837,7 +1837,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
 
     // TODO-MIKE-Review: Does this need special TYP_SIMD12 handling of params on OSX?
 
-    var_types type = lcl->GetRegisterType(load);
+    var_types type = load->GetRegType();
 
     GetEmitter()->Ins_R_S(ins_Load(type), emitActualTypeSize(type), load->GetRegNum(), GetStackAddrMode(lcl, 0));
 
@@ -1956,7 +1956,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         return;
     }
 
-    var_types type   = lcl->GetRegisterType(store);
+    var_types type   = store->GetRegType();
     RegNum    dstReg = store->GetRegNum();
     RegNum    srcReg;
 

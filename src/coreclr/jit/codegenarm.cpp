@@ -918,7 +918,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
         return;
     }
 
-    var_types type = lcl->GetRegisterType(load);
+    var_types type = load->GetRegType();
 
     GetEmitter()->Ins_R_S(ins_Load(type), emitTypeSize(type), load->GetRegNum(), GetStackAddrMode(lcl, 0));
 
@@ -1035,10 +1035,9 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
         return;
     }
 
-    var_types type = lcl->GetRegisterType(store);
-
-    RegNum srcReg = UseReg(src);
-    RegNum dstReg = store->GetRegNum();
+    var_types type   = store->GetRegType();
+    RegNum    srcReg = UseReg(src);
+    RegNum    dstReg = store->GetRegNum();
 
     if (dstReg == REG_NA)
     {

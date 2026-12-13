@@ -720,7 +720,6 @@ public:
         m_layout = layout;
     }
 
-    var_types GetRegisterType(const GenTreeLclRef* tree) const;
     var_types GetRegisterType() const;
 
     // Determines if this variable's value is always up-to-date on stack.
@@ -1773,9 +1772,9 @@ public:
     bool impAddSpillCliqueSuccMember(BasicBlock* block);
     bool impAddSpillCliquePredMember(BasicBlock* block);
 
-    void impPushLclVar(LclVarDsc* lcl);
-    void impLoadArg(unsigned ilArgNum);
-    void impLoadLoc(unsigned ilLclNum);
+    void PushLclLoad(LclVarDsc* lcl);
+    void ImportLdArg(unsigned ilArgNum);
+    void ImportLdLoc(unsigned ilLclNum);
     bool impInlineReturnInstruction();
     void impReturnInstruction(INDEBUG(bool isTailcall = false));
     void ImportConvToFloat(var_types toType, genTreeOps itofOper);
@@ -3320,7 +3319,7 @@ public:
     void lvaUpdateClass(LclVarDsc* lcl, CORINFO_CLASS_HANDLE clsHnd, bool isExact = false);
     void lvaUpdateClass(LclVarDsc* lcl, GenTree* tree, CORINFO_CLASS_HANDLE stackHandle = nullptr);
 
-    bool lvaTempsHaveLargerOffsetThanVars();
+    bool lvaTempsHaveLargerOffsetThanVars() const;
 
     unsigned              impSharedStackSize = 0;
     Importer::StackEntry* impSharedStack     = nullptr;

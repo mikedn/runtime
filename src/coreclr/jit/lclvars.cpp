@@ -2329,30 +2329,30 @@ void Compiler::lvaMarkLivenessTrackedLocals()
     lvaLiveSetWordCount = LiveBitSetTraits::ComputeWordCount(lvaTrackedCount);
 }
 
-var_types LclVarDsc::GetRegisterType(const GenTreeLclRef* node) const
+var_types GenTreeLclVar::GetRegType() const
 {
-    var_types nodeType = node->GetType();
-    var_types lclType  = lvType;
+    var_types regType = GetType();
 
-    if (nodeType == TYP_STRUCT)
+    if (regType == TYP_STRUCT)
     {
+        var_types lclType = GetLcl()->GetType();
+
         if (lclType == TYP_STRUCT)
         {
-            assert(!node->IsLclFld() && "do not expect struct local fields.");
-            lclType = GetLayout()->GetRegisterType();
+            lclType = GetLcl()->GetLayout()->GetRegisterType();
         }
 
-        nodeType = lclType;
+        regType = lclType;
     }
 
 #ifdef DEBUG
-    if ((nodeType != TYP_UNDEF) && node->OperIs(GT_LCL_STORE) && lvNormalizeOnStore())
+    if ((regType != TYP_UNDEF) && OperIs(GT_LCL_STORE) && GetLcl()->lvNormalizeOnStore())
     {
-        assert(nodeType == TYP_INT);
+        assert(regType == TYP_INT);
     }
 #endif
 
-    return nodeType;
+    return regType;
 }
 
 var_types LclVarDsc::GetRegisterType() const
@@ -3003,26 +3003,16 @@ void Compiler::lvaIncrementFrameSize(unsigned size)
     codeGen->lclFrameSize += size;
 }
 
-/****************************************************************************
-*
-*  Return true if absolute offsets of temps are larger than vars, or in other
-*  words, did we allocate temps before of after vars.  The /GS buffer overrun
-*  checks want temps to be at low stack addresses than buffers
-*/
-bool Compiler::lvaTempsHaveLargerOffsetThanVars()
+// Return true if absolute offsets of temps are larger than vars, or in other
+// words, did we allocate temps before of after vars.  The /GS buffer overrun
+// checks want temps to be at low stack addresses than buffers
+bool Compiler::lvaTempsHaveLargerOffsetThanVars() const
 {
 #ifdef TARGET_ARM
     // We never want to place the temps with larger offsets for ARM
     return false;
 #else
-    if (compGSReorderStackLayout)
-    {
-        return codeGen->isFramePointerUsed();
-    }
-    else
-    {
-        return true;
-    }
+    return compGSReorderStackLayout ? codeGen->isFramePointerUsed() : true;
 #endif
 }
 

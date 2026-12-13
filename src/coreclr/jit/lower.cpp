@@ -2893,7 +2893,7 @@ void Lowering::LowerRetSingleRegStructLclVar(GenTreeUnOp* ret)
     }
     else
     {
-        var_types regType = lcl->GetRegisterType(load);
+        var_types regType = load->GetRegType();
         assert(regType != TYP_UNDEF);
         load->SetType(regType);
 

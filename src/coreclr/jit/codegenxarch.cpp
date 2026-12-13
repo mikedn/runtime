@@ -3241,7 +3241,7 @@ void CodeGen::GenLclLoad(GenTreeLclLoad* load)
     else
 #endif
     {
-        var_types type = lcl->GetRegisterType(load);
+        var_types type = load->GetRegType();
 
         GetEmitter()->Ins_R_S(ins_Load(type, lcl), emitTypeSize(type), load->GetRegNum(), GetStackAddrMode(lcl, 0));
     }
@@ -3354,7 +3354,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
     }
 #endif
 
-    var_types type = lcl->GetRegisterType(store);
+    var_types type = store->GetRegType();
 
 #ifdef DEBUG
     {
@@ -3362,9 +3362,7 @@ void CodeGen::GenLclStore(GenTreeLclStore* store)
 
         if (srcRegType == TYP_STRUCT)
         {
-            GenTreeLclLoad* srcLclLoad = src->AsLclLoad();
-
-            srcRegType = srcLclLoad->GetLcl()->GetRegisterType(srcLclLoad);
+            srcRegType = src->AsLclLoad()->GetRegType();
         }
 
         assert(varTypeUsesFloatReg(type) == varTypeUsesFloatReg(srcRegType));

@@ -1348,7 +1348,7 @@ RegNum CodeGen::UseRegCandidateLclLoad(GenTreeLclLoad* load)
     // because if it's on the stack it will always get reloaded into load->GetRegNum()).
     if (srcReg != REG_STK)
     {
-        var_types dstType = lcl->GetRegisterType(load);
+        var_types dstType = load->GetRegType();
         GetEmitter()->emitIns_Mov(ins_Copy(dstType, srcReg), emitActualTypeSize(dstType), dstReg, srcReg,
                                   /* canSkip */ true);
     }
@@ -1444,7 +1444,7 @@ void CodeGen::UnspillRegCandidateLclLoad(GenTreeLclLoad* node)
 
     LclVarDsc* lcl = node->GetLcl();
     assert(lcl->IsRegCandidate());
-    var_types regType = lcl->GetRegisterType(node);
+    var_types regType = node->GetRegType();
 
     assert(regType != TYP_UNDEF);
 
@@ -2002,7 +2002,7 @@ void CodeGen::DefLclStoreReg(GenTreeLclStore* store)
 
 void CodeGen::SpillLclStoreReg(LclVarDsc* lcl, GenTreeLclStore* store)
 {
-    var_types type = lcl->GetRegisterType(store);
+    var_types type = store->GetRegType();
 
     GetEmitter()->emitIns_S_R(ins_Store(type, lcl), emitTypeSize(type), store->GetRegNum(), GetStackAddrMode(lcl, 0));
 }

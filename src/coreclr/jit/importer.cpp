@@ -8577,13 +8577,13 @@ void Importer::impImportBlockCode(BasicBlock* block)
         case CEE_LDARG:
             ilArgNum = getU2LittleEndian(codeAddr);
             JITDUMP(" %u", ilArgNum);
-            impLoadArg(ilArgNum);
+            ImportLdArg(ilArgNum);
             break;
 
         case CEE_LDARG_S:
             ilArgNum = getU1LittleEndian(codeAddr);
             JITDUMP(" %u", ilArgNum);
-            impLoadArg(ilArgNum);
+            ImportLdArg(ilArgNum);
             break;
 
         case CEE_LDARG_0:
@@ -8591,19 +8591,19 @@ void Importer::impImportBlockCode(BasicBlock* block)
         case CEE_LDARG_2:
         case CEE_LDARG_3:
             ilArgNum = opcode - CEE_LDARG_0;
-            impLoadArg(ilArgNum);
+            ImportLdArg(ilArgNum);
             break;
 
         case CEE_LDLOC:
             ilLocNum = getU2LittleEndian(codeAddr);
             JITDUMP(" %u", ilLocNum);
-            impLoadLoc(ilLocNum);
+            ImportLdLoc(ilLocNum);
             break;
 
         case CEE_LDLOC_S:
             ilLocNum = getU1LittleEndian(codeAddr);
             JITDUMP(" %u", ilLocNum);
-            impLoadLoc(ilLocNum);
+            ImportLdLoc(ilLocNum);
             break;
 
         case CEE_LDLOC_0:
@@ -8612,7 +8612,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
         case CEE_LDLOC_3:
             ilLocNum = opcode - CEE_LDLOC_0;
             assert((0 <= ilLocNum) && (ilLocNum < 4));
-            impLoadLoc(ilLocNum);
+            ImportLdLoc(ilLocNum);
             break;
 
         case CEE_STARG:
@@ -12303,11 +12303,7 @@ GenTreeAllocObj* Importer::gtNewAllocObjNode(CORINFO_RESOLVED_TOKEN* resolvedTok
     return allocObj;
 }
 
-// Load an argument on the operand stack
-// Shared by the various CEE_LDARG opcodes
-// ilArgNum is the argument index as specified in IL.
-// It will be mapped to the correct lclNum
-void Importer::impLoadArg(unsigned ilArgNum)
+void Importer::ImportLdArg(unsigned ilArgNum)
 {
     if (compIsForInlining())
     {
@@ -12333,15 +12329,11 @@ void Importer::impLoadArg(unsigned ilArgNum)
             lclNum = comp->lvaThisLclNum;
         }
 
-        impPushLclVar(comp->lvaGetDesc(lclNum));
+        PushLclLoad(comp->lvaGetDesc(lclNum));
     }
 }
 
-// Load a local on the operand stack
-// Shared by the various CEE_LDLOC opcodes
-// ilLocNum is the local index as specified in IL.
-// It will be mapped to the correct lclNum
-void Importer::impLoadLoc(unsigned ilLocNum)
+void Importer::ImportLdLoc(unsigned ilLocNum)
 {
     LclVarDsc* lcl;
 
@@ -12365,11 +12357,10 @@ void Importer::impLoadLoc(unsigned ilLocNum)
         lcl = comp->lvaGetDesc(info.GetParamCount() + ilLocNum);
     }
 
-    impPushLclVar(lcl);
+    PushLclLoad(lcl);
 }
 
-// Load a local/argument on the operand stack
-void Importer::impPushLclVar(LclVarDsc* lcl)
+void Importer::PushLclLoad(LclVarDsc* lcl)
 {
     var_types type = lcl->GetType();
 
@@ -12381,12 +12372,6 @@ void Importer::impPushLclVar(LclVarDsc* lcl)
     impPushOnStack(comp->gtNewLclLoad(lcl, type), lcl->lvImpTypeInfo);
 }
 
-//------------------------------------------------------------------------
-// impInlineReturnInstruction: import a return during inlining
-//
-// Returns:
-//     True if import was successful (may fail for some inlinees)
-//
 bool Importer::impInlineReturnInstruction()
 {
     assert(compIsForInlining());

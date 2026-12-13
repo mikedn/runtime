@@ -3221,9 +3221,7 @@ var_types LinearScan::GetDefType(GenTree* node) const
 
     if (type == TYP_STRUCT)
     {
-        GenTreeLclVar* lclNode = node->AsLclVar();
-
-        type = lclNode->GetLcl()->GetRegisterType(lclNode);
+        type = node->AsLclVar()->GetRegType();
     }
 
     assert((type != TYP_UNDEF) && (type != TYP_STRUCT));
@@ -3676,11 +3674,11 @@ void LinearScan::BuildLclStoreCommon(GenTreeLclRef* store)
 #endif // TARGET_XARCH
     }
 #ifdef TARGET_X86
-    else if (store->TypeIs(TYP_STRUCT))
+    else if (store->TypeIs(TYP_STRUCT) && store->OperIs(GT_LCL_STORE))
     {
         assert(src->IsCall());
 
-        BuildUse(src, varTypeIsByte(lcl->GetRegisterType(store)) ? allByteRegs() : RBM_NONE);
+        BuildUse(src, varTypeIsByte(store->AsLclStore()->GetRegType()) ? allByteRegs() : RBM_NONE);
     }
 #endif
     else
