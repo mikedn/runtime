@@ -315,14 +315,14 @@ void Importer::SpillStack(GenTree* stmtExpr, unsigned spillDepth)
     unsigned stmtSideEffects = stmtExpr->GetSideEffects();
 
     // Assignment to (unaliased) locals don't count as a side-effect as we
-    // handle them specially using impSpillLclReferences. Temp locals
+    // handle them specially using SpillLclReferences. Temp locals
     // should be fine too.
 
     // TODO-MIKE-Review: Using GTF_GLOB_REF for locals here is dubious. It's
     // basically never set at import time, in part due to the fact we do not
     // know yet which variables are address exposed. What we probably need to
     // do here is to check for address taken locals.
-    // Oddly enough, impSpillSideEffects does that already.
+    // Oddly enough, SpillSideEffects does that already.
 
     if (stmtExpr->OperIs(GT_LCL_STORE) && !comp->impHasAddressTakenLocals(stmtExpr->AsLclStore()->GetValue()))
     {
@@ -370,7 +370,7 @@ void Importer::SpillStack(GenTree* stmtExpr, unsigned spillDepth)
         spillSideEffects |= GTF_GLOB_REF;
     }
 
-    impSpillSideEffects(spillSideEffects, spillDepth DEBUGARG("append statement spill temp"));
+    SpillSideEffects(spillSideEffects, spillDepth DEBUGARG("append statement spill temp"));
 }
 
 Statement* Importer::impAppendTree(GenTree* tree, unsigned spillDepth)
@@ -402,12 +402,12 @@ Statement* Importer::impAppendTree(GenTree* tree, unsigned spillDepth)
     return stmt;
 }
 
-Statement* Importer::impSpillAllAppendTree(GenTree* op1)
+Statement* Importer::SpillAllAppendTree(GenTree* op1)
 {
     return impAppendTree(op1, CHECK_SPILL_ALL);
 }
 
-Statement* Importer::impSpillNoneAppendTree(GenTree* op1)
+Statement* Importer::SpillNoneAppendTree(GenTree* op1)
 {
     return impAppendTree(op1, CHECK_SPILL_NONE);
 }
@@ -1268,11 +1268,11 @@ GenTree* Importer::impRuntimeLookupToTree(CORINFO_RESOLVED_TOKEN* resolvedToken,
             return slotPtrTree;
         }
 
-        impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("bubbling QMark0"));
+        SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("bubbling QMark0"));
 
         LclVarDsc* slotLcl = lvaNewTemp(TYP_I_IMPL, true DEBUGARG("impRuntimeLookup test"));
         GenTree*   store   = comp->gtNewLclStore(slotLcl, TYP_I_IMPL, slotPtrTree);
-        impSpillNoneAppendTree(store);
+        SpillNoneAppendTree(store);
 
         GenTree* slot = comp->gtNewLclLoad(slotLcl, TYP_I_IMPL);
 #ifdef TARGET_64BIT
@@ -1291,14 +1291,14 @@ GenTree* Importer::impRuntimeLookupToTree(CORINFO_RESOLVED_TOKEN* resolvedToken,
         store = comp->gtNewLclStore(slotLcl, TYP_I_IMPL, load);
 
         GenTree* qmark = comp->gtNewQmarkNode(TYP_VOID, relop, comp->gtNewNothingNode(), store);
-        impSpillNoneAppendTree(qmark);
+        SpillNoneAppendTree(qmark);
 
         return comp->gtNewLclLoad(slotLcl, TYP_I_IMPL);
     }
 
     assert(runtimeLookup.indirections != 0);
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("bubbling QMark1"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("bubbling QMark1"));
 
     // Extract the handle
     GenTree* handleForNullCheck = comp->gtNewIndLoad(TYP_I_IMPL, slotPtrTree);
@@ -1350,7 +1350,7 @@ GenTree* Importer::impRuntimeLookupToTree(CORINFO_RESOLVED_TOKEN* resolvedToken,
         result = comp->gtNewQmarkNode(TYP_I_IMPL, nullCheck, handleForResult, helperCall);
     }
 
-    impSpillNoneAppendTree(comp->gtNewLclStore(tmpLcl, TYP_I_IMPL, result));
+    SpillNoneAppendTree(comp->gtNewLclStore(tmpLcl, TYP_I_IMPL, result));
 
     return comp->gtNewLclLoad(tmpLcl, TYP_I_IMPL);
 }
@@ -1379,8 +1379,8 @@ void Importer::ImportDup()
 
     if (op2 == nullptr)
     {
-        // TODO-MIKE-Cleanup: This should just use impSpillStackEntry. But it looks like
-        // impSpillStackEntry's special RET_EXPR handling hurts CQ...
+        // TODO-MIKE-Cleanup: This should just use SpillStackEntry. But it looks like
+        // SpillStackEntry's special RET_EXPR handling hurts CQ...
 
         LclVarDsc* lcl = lvaAllocTemp(true DEBUGARG("dup spill"));
         impAppendTempStore(lcl, op1, se.seTypeInfo.GetClassHandle(), CHECK_SPILL_ALL);
@@ -1402,7 +1402,7 @@ void Importer::ImportDup()
 }
 
 // Spills the stack at verCurrentState.esStack[level] and replaces it with a temp.
-void Importer::impSpillStackEntry(unsigned level DEBUGARG(const char* reason))
+void Importer::SpillStackEntry(unsigned level DEBUGARG(const char* reason))
 {
     StackEntry& se   = verCurrentState.esStack[level];
     GenTree*    tree = se.val;
@@ -1448,14 +1448,14 @@ void Importer::EnsureStackSpilled(bool ignoreLeaves DEBUGARG(const char* reason)
             continue;
         }
 
-        impSpillStackEntry(level DEBUGARG(reason));
+        SpillStackEntry(level DEBUGARG(reason));
     }
 }
 
 // If the stack contains any trees with side effects in them, assign those trees
 // to temps and replace them on the stack with LCL_VARs referencing those temps.
 // [0..spillDepth) is the portion of the stack which will be checked and spilled.
-void Importer::impSpillSideEffects(GenTreeFlags spillSideEffects, unsigned spillDepth DEBUGARG(const char* reason))
+void Importer::SpillSideEffects(GenTreeFlags spillSideEffects, unsigned spillDepth DEBUGARG(const char* reason))
 {
     spillDepth = min(spillDepth, verCurrentState.esStackDepth);
 
@@ -1483,7 +1483,7 @@ void Importer::impSpillSideEffects(GenTreeFlags spillSideEffects, unsigned spill
 
         if ((treeSideEffects & spillSideEffects) != 0)
         {
-            impSpillStackEntry(i DEBUGARG(reason));
+            SpillStackEntry(i DEBUGARG(reason));
         }
     }
 }
@@ -1502,12 +1502,12 @@ void Importer::SpillCatchArg()
     comp->lvaSetClass(lcl, se.val, se.seTypeInfo.GetClassHandle());
 
     GenTree* store = comp->gtNewLclStore(lcl, TYP_REF, se.val);
-    impSpillNoneAppendTree(store);
+    SpillNoneAppendTree(store);
     se.val = comp->gtNewLclLoad(lcl, TYP_REF);
 }
 
 // Spill all trees containing references to the specified local.
-void Importer::impSpillLclReferences(LclVarDsc* lcl)
+void Importer::SpillLclReferences(LclVarDsc* lcl)
 {
     for (unsigned level = 0; level < verCurrentState.esStackDepth; level++)
     {
@@ -1530,7 +1530,7 @@ void Importer::impSpillLclReferences(LclVarDsc* lcl)
 
         if (xcptnCaught || impHasLclRef(tree, lcl))
         {
-            impSpillStackEntry(level DEBUGARG("STLOC stack spill temp"));
+            SpillStackEntry(level DEBUGARG("STLOC stack spill temp"));
         }
     }
 }
@@ -1732,7 +1732,7 @@ void Importer::impMakeMultiUse(GenTree*  tree,
     SpillStackCheck(tree, spillCheckLevel);
     var_types  type = varActualType(tree->GetType());
     LclVarDsc* lcl  = lvaNewTemp(type, true DEBUGARG(reason));
-    impSpillNoneAppendTree(comp->gtNewLclStore(lcl, type, tree));
+    SpillNoneAppendTree(comp->gtNewLclStore(lcl, type, tree));
 
     for (unsigned i = 0; i < useCount; i++)
     {
@@ -1791,7 +1791,7 @@ NOINLINE unsigned Importer::AdvanceStmtOffset(unsigned nextStmtIndex, unsigned o
         {
             // Somehow we did not generate any statements for the current offset,
             // add a nop statement so that the current offset gets reported.
-            impSpillNoneAppendTree(new (comp, GT_NO_OP) GenTree(GT_NO_OP, TYP_VOID));
+            SpillNoneAppendTree(new (comp, GT_NO_OP) GenTree(GT_NO_OP, TYP_VOID));
         }
 
         assert(impCurStmtOffs == BAD_IL_OFFSET);
@@ -1837,14 +1837,6 @@ IL_OFFSETX Importer::GetCallILOffsetX(IL_OFFSET offs)
     return offs | IL_OFFSETX_CALLINSTRUCTIONBIT | stkBit;
 }
 
-//------------------------------------------------------------------------
-// impCanSpillNow: check is it possible to spill all values from eeStack to local variables.
-//
-// Arguments:
-//    prevOpcode - last importer opcode
-//
-// Return Value:
-//    true if it is legal, false if it could be a sequence that we do not want to divide.
 bool Importer::impCanSpillNow(OPCODE prevOpcode)
 {
     // Don't spill after ldtoken, newarr and newobj, because it could be a part of the InitializeArray sequence.
@@ -1859,7 +1851,7 @@ void Importer::impNoteBranchOffs()
 {
     if (opts.compDbgCode)
     {
-        impSpillNoneAppendTree(comp->gtNewNothingNode());
+        SpillNoneAppendTree(comp->gtNewNothingNode());
     }
 }
 
@@ -2037,28 +2029,16 @@ GenTree* Importer::impImplicitR4orR8Cast(GenTree* tree, var_types dstTyp)
     return tree;
 }
 
-//------------------------------------------------------------------------
-// ImportInitializeArrayIntrinsic: Attempts to replace a call to InitializeArray
-//    with a GT_COPYBLK node.
-//
-// Arguments:
-//    sig - The InitializeArray signature.
-//
-// Return Value:
-//    A pointer to the newly created GT_COPYBLK node if the replacement succeeds or
-//    nullptr otherwise.
-//
-// Notes:
-//    The function recognizes the following IL pattern:
-//      ldc <length> or a list of ldc <lower bound>/<length>
-//      newarr or newobj
-//      dup
-//      ldtoken <field handle>
-//      call InitializeArray
-//    The lower bounds need not be constant except when the array rank is 1.
-//    The function recognizes all kinds of arrays thus enabling a small runtime
-//    such as CoreRT to skip providing an implementation for InitializeArray.
-
+// Attempts to replace a call to InitializeArray with a GT_COPYBLK node.
+// The function recognizes the following IL pattern:
+//   ldc <length> or a list of ldc <lower bound>/<length>
+//   newarr or newobj
+//   dup
+//   ldtoken <field handle>
+//   call InitializeArray
+// The lower bounds need not be constant except when the array rank is 1.
+// The function recognizes all kinds of arrays thus enabling a small runtime
+// such as CoreRT to skip providing an implementation for InitializeArray.
 GenTree* Importer::ImportInitializeArrayIntrinsic(CORINFO_SIG_INFO* sig)
 {
     assert(sig->numArgs == 2);
@@ -2746,7 +2726,7 @@ GenTree* Importer::impIntrinsic(CORINFO_CALL_INFO*      callInfo,
 
         GenTree* store = comp->gtNewLclStore(rawHandleSlotLcl, TYP_I_IMPL, rawHandle);
         store->AddSideEffects(GTF_GLOB_REF);
-        impSpillNoneAppendTree(store);
+        SpillNoneAppendTree(store);
 
         return comp->gtNewIndLoad(callType, comp->gtNewLclAddr(rawHandleSlotLcl, TYP_I_IMPL));
     }
@@ -3667,7 +3647,7 @@ GenTree* Importer::ImportUnsupportedNamedIntrinsic(CorInfoHelpFunc       helper,
 
     GenTreeCall* call = gtNewHelperCallNode(helper, TYP_VOID);
     call->gtCallMoreFlags |= GTF_CALL_M_DOES_NOT_RETURN;
-    impSpillAllAppendTree(call);
+    SpillAllAppendTree(call);
 
     var_types retType = CorTypeToVarType(sig->retType);
 
@@ -4154,11 +4134,11 @@ bool Importer::ImportBoxPattern(BoxPattern              pattern,
             return false;
         }
 
-        sideEffects = impImportPop(currentBlock);
+        sideEffects = ImportPop(currentBlock);
 
         if (sideEffects != nullptr)
         {
-            impSpillAllAppendTree(sideEffects);
+            SpillAllAppendTree(sideEffects);
         }
 
         JITDUMP("\n Importing BOX; BRTRUE/FALSE as constant branch\n");
@@ -4370,7 +4350,7 @@ void Importer::ImportAndPushBox(CORINFO_RESOLVED_TOKEN* resolvedToken)
         comp->optMethodFlags |= Compiler::OMF_HAS_NEWOBJ;
 
         GenTree*   allocStore = comp->gtNewLclStore(impBoxTempLcl, TYP_REF, alloc);
-        Statement* allocStmt  = impSpillNoneAppendTree(allocStore);
+        Statement* allocStmt  = SpillNoneAppendTree(allocStore);
 
         GenTree* addr = comp->gtNewLclLoad(impBoxTempLcl, TYP_REF);
         addr = comp->gtNewOperNode(GT_ADD, TYP_BYREF, addr, comp->gtNewIconNode(TARGET_POINTER_SIZE, TYP_I_IMPL));
@@ -4465,9 +4445,9 @@ void Importer::ImportAndPushBox(CORINFO_RESOLVED_TOKEN* resolvedToken)
             // load of the boxed value to move before this store? Magic?
         }
 
-        impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportAndPushBox"));
+        SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportAndPushBox"));
 
-        Statement* storeStmt = impSpillNoneAppendTree(store);
+        Statement* storeStmt = SpillNoneAppendTree(store);
 
         boxed = comp->gtNewLclLoad(impBoxTempLcl, TYP_REF);
         // Record that this is a "box" node and keep track of the matching parts.
@@ -4562,7 +4542,7 @@ void Importer::ImportNewObjArray(CORINFO_RESOLVED_TOKEN* resolvedToken, const CO
         // The side-effects may include allocation of more multi-dimensional arrays. Spill all side-effects
         // to ensure that the shared lvaNewObjArrayArgs local variable is only ever used to pass arguments
         // to one allocation at a time.
-        impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportNewObjArray"));
+        SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportNewObjArray"));
 
         // The arguments of the CORINFO_HELP_NEW_MDARR_NONVARARG helper are:
         //  - Array class handle
@@ -4884,7 +4864,7 @@ GenTreeCall* Importer::impImportIndirectCall(CORINFO_SIG_INFO* sig, IL_OFFSETX i
     // TODO-MIKE-Review: What about the constant trivial case?
     if (!impStackTop().val->OperIs(GT_LCL_LOAD))
     {
-        impSpillStackEntry(verCurrentState.esStackDepth - 1 DEBUGARG("impImportIndirectCall"));
+        SpillStackEntry(verCurrentState.esStackDepth - 1 DEBUGARG("impImportIndirectCall"));
     }
 
     GenTree* addr = impPopStack().val;
@@ -4932,14 +4912,14 @@ void Importer::PopUnmanagedCallArgs(GenTreeCall* call, CORINFO_SIG_INFO* sig)
         {
             assert(lastLevelWithSideEffects == UINT_MAX);
 
-            impSpillStackEntry(level DEBUGARG("PopUnmanagedCallArgs - other side effect"));
+            SpillStackEntry(level DEBUGARG("PopUnmanagedCallArgs - other side effect"));
         }
         else if (verCurrentState.esStack[level].val->HasAnySideEffect(GTF_SIDE_EFFECT))
         {
             if (lastLevelWithSideEffects != UINT_MAX)
             {
                 // We had a previous side effect - must spill it.
-                impSpillStackEntry(lastLevelWithSideEffects DEBUGARG("PopUnmanagedCallArgs - side effect"));
+                SpillStackEntry(lastLevelWithSideEffects DEBUGARG("PopUnmanagedCallArgs - side effect"));
 
                 // Record the level for the current side effect in case we will spill it.
                 lastLevelWithSideEffects = level;
@@ -5065,9 +5045,9 @@ GenTree* Importer::impImportStaticReadOnlyField(void* addr, var_types type)
     }
 }
 
-GenTreeFieldAddr* Importer::impImportFieldAddr(GenTree*                      addr,
-                                               const CORINFO_RESOLVED_TOKEN& resolvedToken,
-                                               const CORINFO_FIELD_INFO&     fieldInfo)
+GenTreeFieldAddr* Importer::ImportLdFldA(GenTree*                      addr,
+                                         const CORINFO_RESOLVED_TOKEN& resolvedToken,
+                                         const CORINFO_FIELD_INFO&     fieldInfo)
 {
     GenTreeFieldAddr* field = addr->IsFieldAddr();
 
@@ -5271,10 +5251,10 @@ static bool IsStaticFieldHelperAccess(const CORINFO_FIELD_INFO& fieldInfo)
            (fieldInfo.fieldAccessor == CORINFO_FIELD_STATIC_READYTORUN_HELPER);
 }
 
-GenTree* Importer::impImportLdSFld(OPCODE                    opcode,
-                                   CORINFO_RESOLVED_TOKEN*   resolvedToken,
-                                   const CORINFO_FIELD_INFO& fieldInfo,
-                                   unsigned                  prefixFlags)
+GenTree* Importer::ImportLdSFld(OPCODE                    opcode,
+                                CORINFO_RESOLVED_TOKEN*   resolvedToken,
+                                const CORINFO_FIELD_INFO& fieldInfo,
+                                unsigned                  prefixFlags)
 {
     var_types fieldType = CorTypeToVarType(fieldInfo.fieldType);
 
@@ -5447,11 +5427,11 @@ GenTree* Importer::impImportLdSFld(OPCODE                    opcode,
     return gtNewCommaNode(helperNode, field);
 }
 
-GenTree* Importer::impImportStSFld(GenTree*                  value,
-                                   CORINFO_CLASS_HANDLE      valueStructType,
-                                   CORINFO_RESOLVED_TOKEN*   resolvedToken,
-                                   const CORINFO_FIELD_INFO& fieldInfo,
-                                   unsigned                  prefixFlags)
+GenTree* Importer::ImportStSFld(GenTree*                  value,
+                                CORINFO_CLASS_HANDLE      valueStructType,
+                                CORINFO_RESOLVED_TOKEN*   resolvedToken,
+                                const CORINFO_FIELD_INFO& fieldInfo,
+                                unsigned                  prefixFlags)
 {
     if (compIsForInlining())
     {
@@ -5513,7 +5493,7 @@ GenTree* Importer::impImportStSFld(GenTree*                  value,
 
     // We have to spill GLOB_REFs for static field stores since such fields
     // may be accessed via byrefs.
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STSFLD stack spill temp"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STSFLD stack spill temp"));
 
     if (fieldType != TYP_STRUCT)
     {
@@ -5534,7 +5514,7 @@ GenTree* Importer::impImportStSFld(GenTree*                  value,
             // initialization will happen before whatever side effects the value tree may
             // have. This doesn't seem quite right when the type initializer doesn't have
             // BeforeFieldInit sematic.
-            impSpillNoneAppendTree(helperNode);
+            SpillNoneAppendTree(helperNode);
         }
 
         field = impAssignStruct(field, value, CHECK_SPILL_NONE);
@@ -5865,7 +5845,7 @@ void Importer::impInsertHelperCall(const CORINFO_HELPER_DESC& helperInfo)
 
     // TODO-Review: Mark as CSE'able, and hoistable. Consider marking hoistable unless
     // you're in the inlinee. Also, consider sticking this in the first basic block.
-    impSpillNoneAppendTree(gtNewHelperCallNode(helperInfo.helperNum, TYP_VOID, args));
+    SpillNoneAppendTree(gtNewHelperCallNode(helperInfo.helperNum, TYP_VOID, args));
 }
 
 // Checks whether the return types of caller and callee are compatible
@@ -6181,7 +6161,7 @@ GenTreeCall* Importer::impImportCall(OPCODE                  opcode,
                 // TODO-MIKE-Review: impRuntimeLookupToTree already spills in most cases...
 
                 LclVarDsc* lcl = lvaNewTemp(TYP_I_IMPL, true DEBUGARG("VirtualCall with runtime lookup"));
-                impSpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, stubAddr));
+                SpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, stubAddr));
 
                 call = gtNewIndCallNode(comp->gtNewLclLoad(lcl, TYP_I_IMPL), callRetTyp, nullptr);
                 call->gtFlags |= GTF_CALL_VSTUB_INDIRECT;
@@ -6241,7 +6221,7 @@ GenTreeCall* Importer::impImportCall(OPCODE                  opcode,
             SpillStackCheck(fptr, CHECK_SPILL_ALL);
 
             LclVarDsc* lcl = lvaNewTemp(TYP_I_IMPL, true DEBUGARG("LDVIRTFTN function pointer"));
-            impSpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, fptr));
+            SpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, fptr));
             fptr = comp->gtNewLclLoad(lcl, TYP_I_IMPL);
 
             call = gtNewIndCallNode(fptr, callRetTyp, args, ilOffset);
@@ -6288,7 +6268,7 @@ GenTreeCall* Importer::impImportCall(OPCODE                  opcode,
 
             SpillStackCheck(fptr, CHECK_SPILL_ALL); // TODO-MIKE-Review: Can fptr really interfere with anything?
             LclVarDsc* lcl = lvaNewTemp(TYP_I_IMPL, true DEBUGARG("Indirect call through function pointer"));
-            impSpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, fptr));
+            SpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_I_IMPL, fptr));
             call = gtNewIndCallNode(comp->gtNewLclLoad(lcl, TYP_I_IMPL), callRetTyp, nullptr, ilOffset);
 
             if (callInfo->nullInstanceCheck)
@@ -6524,7 +6504,7 @@ DONE:
 
     if (callRetTyp == TYP_VOID)
     {
-        impSpillAllAppendTree(call);
+        SpillAllAppendTree(call);
 
         return nullptr;
     }
@@ -6537,7 +6517,7 @@ PUSH_CALL:
         assert(!call->IsFatPointerCandidate()); // We should not try to inline calli.
 
         // Make the call its own tree (spill the stack if needed).
-        impSpillAllAppendTree(call);
+        SpillAllAppendTree(call);
 
         // TODO: Still using the widened type.
         value                                                            = comp->gtNewRetExpr(call);
@@ -6585,7 +6565,7 @@ PUSH_CALL:
 
         if (spillStack)
         {
-            impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("non-inline candidate call"));
+            SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("non-inline candidate call"));
         }
     }
 
@@ -7110,7 +7090,7 @@ GenTree* Importer::impCanonicalizeMultiRegReturnValue(GenTree* value, CORINFO_CL
 
 #endif // FEATURE_MULTIREG_RET
 
-GenTree* Importer::impSpillPseudoReturnBufferCall(GenTreeCall* call)
+GenTree* Importer::SpillPseudoReturnBufferCall(GenTreeCall* call)
 {
     assert(call->TreatAsRequiresRetBufArg());
     assert(call->TypeIs(TYP_STRUCT));
@@ -7143,7 +7123,7 @@ GenTree* Importer::impSpillPseudoReturnBufferCall(GenTreeCall* call)
 // After this function, the BBJ_LEAVE block has been converted to a different type.
 #ifndef FEATURE_EH_FUNCLETS
 
-void Importer::impImportLeave(BasicBlock* block)
+void Importer::ImportLeave(BasicBlock* block)
 {
 #ifdef DEBUG
     if (verbose)
@@ -7161,7 +7141,7 @@ void Importer::impImportLeave(BasicBlock* block)
 
     // LEAVE clears the stack, spill side effects, and set stack to 0
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportLeave"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportLeave"));
     verCurrentState.esStackDepth = 0;
 
     assert(block->bbJumpKind == BBJ_LEAVE);
@@ -7234,7 +7214,7 @@ void Importer::impImportLeave(BasicBlock* block)
 
                 if (endCatches)
                 {
-                    impSpillNoneAppendTree(endCatches);
+                    SpillNoneAppendTree(endCatches);
                 }
 
                 JITDUMP("impImportLeave - jumping out of a finally-protected try, convert block to BBJ_CALLFINALLY "
@@ -7308,7 +7288,7 @@ void Importer::impImportLeave(BasicBlock* block)
 
         if (endCatches)
         {
-            impSpillNoneAppendTree(endCatches);
+            SpillNoneAppendTree(endCatches);
         }
 
         JITDUMP("impImportLeave - no enclosing finally-protected try blocks; convert CEE_LEAVE block to BBJ_ALWAYS "
@@ -7379,7 +7359,7 @@ void Importer::impImportLeave(BasicBlock* block)
 
 #else // FEATURE_EH_FUNCLETS
 
-void Importer::impImportLeave(BasicBlock* block)
+void Importer::ImportLeave(BasicBlock* block)
 {
 #ifdef DEBUG
     if (verbose)
@@ -7398,7 +7378,7 @@ void Importer::impImportLeave(BasicBlock* block)
 
     // LEAVE clears the stack, spill side effects, and set stack to 0
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportLeave"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("impImportLeave"));
     verCurrentState.esStackDepth = 0;
 
     assert(block->bbJumpKind == BBJ_LEAVE);
@@ -8085,14 +8065,14 @@ void Importer::impBranchToNextBlock(BasicBlock* block, GenTree* op1, GenTree* op
 
     if (op1->HasAnySideEffect(GTF_GLOB_EFFECT))
     {
-        impSpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("Branch to next Optimization, op1 side effect"));
-        impSpillNoneAppendTree(gtUnusedValNode(op1));
+        SpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("Branch to next Optimization, op1 side effect"));
+        SpillNoneAppendTree(gtUnusedValNode(op1));
     }
 
     if (op2->HasAnySideEffect(GTF_GLOB_EFFECT))
     {
-        impSpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("Branch to next Optimization, op2 side effect"));
-        impSpillNoneAppendTree(gtUnusedValNode(op2));
+        SpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("Branch to next Optimization, op2 side effect"));
+        SpillNoneAppendTree(gtUnusedValNode(op2));
     }
 }
 
@@ -8228,7 +8208,7 @@ GenTree* Importer::ImportClassCast(GenTree*                obj,
 
     JITDUMP("\nExpanding %s inline\n", isCastClass ? "castclass" : "isinst");
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("castclass qmark temp"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("castclass qmark temp"));
 
     GenTree* objUses[5];
     impMakeMultiUse(obj, 4 + isCastClass, objUses, CHECK_SPILL_ALL DEBUGARG("castclass obj temp"));
@@ -8271,7 +8251,7 @@ GenTree* Importer::ImportClassCast(GenTree*                obj,
     qmarkNull->gtFlags |= GTF_QMARK_CAST_INSTOF;
 
     LclVarDsc* lcl = lvaNewTemp(TYP_REF, true DEBUGARG("castclass null qmark temp"));
-    impSpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_REF, qmarkNull));
+    SpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_REF, qmarkNull));
 
     // TODO-CQ: Is it possible obj has a better type?
     // See also gtGetHelperCallClassHandle where we make the same
@@ -8712,7 +8692,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             {
                 if (opts.compDbgCode)
                 {
-                    impSpillAllAppendTree(comp->gtNewNothingNode());
+                    SpillAllAppendTree(comp->gtNewNothingNode());
                 }
 
                 break;
@@ -8770,12 +8750,12 @@ void Importer::impImportBlockCode(BasicBlock* block)
                         spillSideEffects = GTF_SIDE_EFFECT;
                     }
 
-                    impSpillLclReferences(lcl);
+                    SpillLclReferences(lcl);
                 }
 
                 if (spillSideEffects != GTF_NONE)
                 {
-                    impSpillSideEffects(spillSideEffects, CHECK_SPILL_ALL DEBUGARG("STLOC stack spill temp"));
+                    SpillSideEffects(spillSideEffects, CHECK_SPILL_ALL DEBUGARG("STLOC stack spill temp"));
                 }
             }
 
@@ -8853,7 +8833,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 op1 = comp->gtNewLclStore(lcl, lclTyp, op1);
             }
 
-            impSpillNoneAppendTree(op1);
+            SpillNoneAppendTree(op1);
             break;
 
         case CEE_LDLOCA:
@@ -8954,11 +8934,11 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
             if (verCurrentState.esStackDepth > 0)
             {
-                impSpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("endfinally"));
+                SpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("endfinally"));
                 verCurrentState.esStackDepth = 0;
             }
 
-            impSpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_VOID));
+            SpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_VOID));
             break;
 
         case CEE_ENDFILTER:
@@ -9004,20 +8984,20 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 }
             }
 
-            impSpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_INT, op1));
+            SpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_INT, op1));
             break;
 
         case CEE_RET:
             if (compIsForInlining())
             {
-                if (!impInlineReturnInstruction())
+                if (!InlineRet())
                 {
                     return;
                 }
             }
             else
             {
-                impReturnInstruction();
+                ImportRet();
             }
             break;
 
@@ -9206,7 +9186,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 assert(value->TypeIs(TYP_REF));
                 assert(varTypeIsIntegral(index->GetType()));
 
-                impSpillAllAppendTree(
+                SpillAllAppendTree(
                     gtNewHelperCallNode(CORINFO_HELP_ARRADDR_ST, TYP_VOID, comp->gtNewCallArgs(array, index, value)));
             }
             break;
@@ -9242,7 +9222,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
             if (impStackTop().val->HasAnySideEffect(GTF_SIDE_EFFECT))
             {
-                impSpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("STELEM ordering spill temp"));
+                SpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("STELEM ordering spill temp"));
             }
 
             op2 = impPopStack().val; // value
@@ -9278,7 +9258,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 comp->compFloatingPointUsed = true;
             }
 
-            impSpillAllAppendTree(op1);
+            SpillAllAppendTree(op1);
             break;
 
         case CEE_ADD_OVF:
@@ -9462,7 +9442,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 assert(offset == block->bbJumpDest->bbCodeOffs);
             }
 
-            impImportLeave(block);
+            ImportLeave(block);
             impNoteBranchOffs();
             break;
 
@@ -9499,7 +9479,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
                 if (op1->HasAnySideEffect(GTF_GLOB_EFFECT))
                 {
-                    impSpillAllAppendTree(gtUnusedValNode(op1));
+                    SpillAllAppendTree(gtUnusedValNode(op1));
                 }
 
                 break;
@@ -9562,14 +9542,14 @@ void Importer::impImportBlockCode(BasicBlock* block)
             }
 
             // GT_JTRUE is handled specially for non-empty stacks. See 'addStmt'
-            // in impImportBlock(block). For correct line numbers, spill stack.
+            // in ImportBlock(block). For correct line numbers, spill stack.
 
             if (opts.compDbgCode && impCurStmtOffs != BAD_IL_OFFSET)
             {
                 EnsureStackSpilled(false DEBUGARG("debug info spill"));
             }
 
-            impSpillAllAppendTree(comp->gtNewOperNode(GT_JTRUE, TYP_VOID, op1));
+            SpillAllAppendTree(comp->gtNewOperNode(GT_JTRUE, TYP_VOID, op1));
             break;
 
         case CEE_CEQ:
@@ -9724,7 +9704,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             // TODO-MIKE-Review: This should be BADCODE.
             assert(varActualTypeIsIntOrI(op1->GetType()));
 
-            impSpillAllAppendTree(comp->gtNewOperNode(GT_SWITCH, TYP_VOID, op1));
+            SpillAllAppendTree(comp->gtNewOperNode(GT_SWITCH, TYP_VOID, op1));
             break;
 
         case CEE_CONV_OVF_I1:
@@ -9850,11 +9830,11 @@ void Importer::impImportBlockCode(BasicBlock* block)
             break;
 
         case CEE_POP:
-            op1 = impImportPop(block);
+            op1 = ImportPop(block);
 
             if (op1 != nullptr)
             {
-                impSpillAllAppendTree(op1);
+                SpillAllAppendTree(op1);
             }
 
             break;
@@ -9948,10 +9928,10 @@ void Importer::impImportBlockCode(BasicBlock* block)
             // Spill side-effects AND global-data-accesses
             if (verCurrentState.esStackDepth > 0)
             {
-                impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("spill side effects before STIND"));
+                SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("spill side effects before STIND"));
             }
 
-            impSpillNoneAppendTree(op1);
+            SpillNoneAppendTree(op1);
             break;
 
         case CEE_LDIND_I1:
@@ -10051,7 +10031,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             {
                 if (obj->HasAnySideEffect(GTF_SIDE_EFFECT))
                 {
-                    impSpillAllAppendTree(gtUnusedValNode(obj));
+                    SpillAllAppendTree(gtUnusedValNode(obj));
                 }
 
                 opcode = opcode == CEE_LDFLD ? CEE_LDSFLD : CEE_LDSFLDA;
@@ -10141,7 +10121,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 }
                 else
                 {
-                    GenTreeFieldAddr* addr = impImportFieldAddr(obj, resolvedToken, fieldInfo);
+                    GenTreeFieldAddr* addr = ImportLdFldA(obj, resolvedToken, fieldInfo);
 
                     if (opcode == CEE_LDFLDA)
                     {
@@ -10197,7 +10177,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             {
                 if (obj->HasAnySideEffect(GTF_SIDE_EFFECT))
                 {
-                    impSpillAllAppendTree(gtUnusedValNode(obj));
+                    SpillAllAppendTree(gtUnusedValNode(obj));
                 }
 
                 opcode = CEE_STSFLD;
@@ -10240,7 +10220,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
                 obj = impCheckForNullPointer(obj);
 
-                GenTreeFieldAddr* addr = impImportFieldAddr(obj, resolvedToken, fieldInfo);
+                GenTreeFieldAddr* addr = ImportLdFldA(obj, resolvedToken, fieldInfo);
 
                 if (compIsForInlining() && impInlineIsGuaranteedThisDerefBeforeAnySideEffects(op2, nullptr, obj))
                 {
@@ -10254,7 +10234,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             // accessed via byrefs. We don't need to spill when the field belongs to an
             // unaliased local but in the importer aliased = "address taken" and stfld on
             // a local field implies "address taken". So we spill GLOB_REFs for all locals too.
-            impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STFLD stack spill temp"));
+            SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STFLD stack spill temp"));
 
             assert(op1->OperIs(lclTyp == TYP_STRUCT ? GT_IND_LOAD_OBJ : GT_IND_LOAD));
 
@@ -10284,7 +10264,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 op1 = impAssignStruct(op1, op2, CHECK_SPILL_NONE);
             }
 
-            impSpillNoneAppendTree(op1);
+            SpillNoneAppendTree(op1);
             break;
         }
 
@@ -10302,7 +10282,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
             }
 
         LDSFLD:
-            op1 = impImportLdSFld(opcode, &resolvedToken, fieldInfo, prefixFlags);
+            op1 = ImportLdSFld(opcode, &resolvedToken, fieldInfo, prefixFlags);
 
             if (op1 == nullptr)
             {
@@ -10333,14 +10313,14 @@ void Importer::impImportBlockCode(BasicBlock* block)
             op2    = impPopStack().val;
 
         STSFLD:
-            op1 = impImportStSFld(op2, clsHnd, &resolvedToken, fieldInfo, prefixFlags);
+            op1 = ImportStSFld(op2, clsHnd, &resolvedToken, fieldInfo, prefixFlags);
 
             if (op1 == nullptr)
             {
                 return;
             }
 
-            impSpillNoneAppendTree(op1);
+            SpillNoneAppendTree(op1);
             break;
 
         case CEE_NEWARR:
@@ -10419,19 +10399,19 @@ void Importer::impImportBlockCode(BasicBlock* block)
         POP_APPEND:
             if (verCurrentState.esStackDepth > 0)
             {
-                impSpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("throw"));
+                SpillSideEffects(GTF_SIDE_EFFECT, CHECK_SPILL_ALL DEBUGARG("throw"));
                 verCurrentState.esStackDepth = 0;
             }
 
-            impSpillNoneAppendTree(op1);
+            SpillNoneAppendTree(op1);
             break;
 
         case CEE_INITBLK:
-            impImportInitBlk(prefixFlags);
+            ImportInitBlk(prefixFlags);
             break;
 
         case CEE_CPBLK:
-            impImportCpBlk(prefixFlags);
+            ImportCpBlk(prefixFlags);
             break;
 
         case CEE_INITOBJ:
@@ -10461,7 +10441,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 goto STIND_CPOBJ;
             }
 
-            impImportInitObj(op1, typGetObjLayout(resolvedToken.hClass));
+            ImportInitObj(op1, typGetObjLayout(resolvedToken.hClass));
             break;
 
         case CEE_CPOBJ:
@@ -10494,7 +10474,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 goto STIND_CPOBJ;
             }
 
-            impImportCpObj(op1, op2, typGetObjLayout(resolvedToken.hClass));
+            ImportCpObj(op1, op2, typGetObjLayout(resolvedToken.hClass));
             break;
 
         case CEE_STOBJ:
@@ -10548,8 +10528,8 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
             // We have to spill GLOB_REFs even if the destination is a local,
             // we've got an address so the local is "address taken".
-            impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STOBJ stack spill temp"));
-            impSpillNoneAppendTree(op1);
+            SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("STOBJ stack spill temp"));
+            SpillNoneAppendTree(op1);
             break;
 
         case CEE_LDOBJ:
@@ -10638,13 +10618,13 @@ void Importer::impImportBlockCode(BasicBlock* block)
             break;
 
         case CEE_BREAK:
-            impSpillAllAppendTree(gtNewHelperCallNode(CORINFO_HELP_USER_BREAKPOINT, TYP_VOID));
+            SpillAllAppendTree(gtNewHelperCallNode(CORINFO_HELP_USER_BREAKPOINT, TYP_VOID));
             break;
 
         case CEE_NOP:
             if (opts.compDbgCode)
             {
-                impSpillAllAppendTree(new (comp, GT_NO_OP) GenTree(GT_NO_OP, TYP_VOID));
+                SpillAllAppendTree(new (comp, GT_NO_OP) GenTree(GT_NO_OP, TYP_VOID));
             }
             break;
 
@@ -10747,7 +10727,7 @@ void Importer::ImportRefAnyType()
         // The pointer may have side-effects
         if (op1->AsOp()->GetOp(0)->HasAnySideEffect(GTF_SIDE_EFFECT))
         {
-            impSpillAllAppendTree(op1->AsOp()->GetOp(0));
+            SpillAllAppendTree(op1->AsOp()->GetOp(0));
         }
 
         // We already have the class handle
@@ -11143,7 +11123,7 @@ void Importer::ImportUnbox(CORINFO_RESOLVED_TOKEN& resolvedToken, bool isUnboxAn
         // may be other trees on the evaluation stack that side-effect the
         // sources of the UNBOX operation we must spill the stack.
 
-        impSpillAllAppendTree(op1);
+        SpillAllAppendTree(op1);
 
         // Create the address-expression to reference past the object header
         // to the beginning of the value-type. Today this means adjusting
@@ -11390,7 +11370,7 @@ void Importer::ImportJmp(const uint8_t* codeAddr, BasicBlock* block)
     // Probably they messed up arg passing...
     comp->fgNoStructPromotion = true;
 
-    impSpillNoneAppendTree(new (comp, GT_JMP) GenTreeJmp(resolvedToken.hMethod));
+    SpillNoneAppendTree(new (comp, GT_JMP) GenTreeJmp(resolvedToken.hMethod));
 }
 
 void Importer::ImportLdFtn(const uint8_t* codeAddr, CORINFO_RESOLVED_TOKEN& constrainedResolvedToken, int prefixFlags)
@@ -11461,7 +11441,7 @@ void Importer::ImportLdVirtFtn(const uint8_t* codeAddr)
     {
         if (obj->HasAnySideEffect(GTF_SIDE_EFFECT))
         {
-            impSpillAllAppendTree(gtUnusedValNode(obj));
+            SpillAllAppendTree(gtUnusedValNode(obj));
         }
 
         result = impMethodPointer(resolvedToken, callInfo);
@@ -11749,7 +11729,7 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
 
         if (fgVarNeedsExplicitZeroInit(lcl, bbInALoop, bbIsReturn))
         {
-            impSpillNoneAppendTree(comp->gtNewLclStore(lcl, lcl->GetType(), comp->gtNewIconNode(0)));
+            SpillNoneAppendTree(comp->gtNewLclStore(lcl, lcl->GetType(), comp->gtNewIconNode(0)));
         }
         else
         {
@@ -11770,7 +11750,7 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
         {
             JITDUMP("\nSpilling stack for finalizable newobj\n");
 
-            impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("finalizable newobj spill"));
+            SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("finalizable newobj spill"));
         }
 
         lcl = lvaNewTemp(TYP_REF, true DEBUGARG("newobj temp"));
@@ -11802,7 +11782,7 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
         // the pattern "temp = alloc" is required by ObjectAllocator phase to be able
         // to determine ALLOCOBJ nodes without exhaustive walk over all expressions.
 
-        impSpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_REF, alloc));
+        SpillNoneAppendTree(comp->gtNewLclStore(lcl, TYP_REF, alloc));
 
         newObjThis = comp->gtNewLclLoad(lcl, TYP_REF);
     }
@@ -11871,7 +11851,7 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
     }
 
     MarkInlineCandidate(call, exactContextHnd, callInfo.exactContextNeedsRuntimeLookup, &callInfo);
-    impSpillAllAppendTree(call);
+    SpillAllAppendTree(call);
 
     if ((classFlags & CORINFO_FLG_VALUECLASS) != 0)
     {
@@ -12241,13 +12221,13 @@ void Importer::ImportCall(const uint8_t*          codeAddr,
         // need to generate a RETURN node now.
         if (info.compRetType != TYP_VOID)
         {
-            impReturnInstruction(INDEBUG(true));
+            ImportRet(INDEBUG(true));
         }
     }
 #ifdef DEBUG
     else if (isInTailcallReturnBlock)
     {
-        impReturnInstruction();
+        ImportRet();
     }
 #endif
 }
@@ -12372,7 +12352,7 @@ void Importer::PushLclLoad(LclVarDsc* lcl)
     impPushOnStack(comp->gtNewLclLoad(lcl, type), lcl->lvImpTypeInfo);
 }
 
-bool Importer::impInlineReturnInstruction()
+bool Importer::InlineRet()
 {
     assert(compIsForInlining());
 
@@ -12391,7 +12371,7 @@ bool Importer::impInlineReturnInstruction()
     return inlImportReturn(impInlineInfo, op2, retClsHnd);
 }
 
-void Importer::impReturnInstruction(INDEBUG(bool isTailcall))
+void Importer::ImportRet(INDEBUG(bool isTailcall))
 {
     assert(!compIsForInlining());
     assert(currentBlock->bbJumpKind == BBJ_RETURN);
@@ -12447,7 +12427,7 @@ void Importer::impReturnInstruction(INDEBUG(bool isTailcall))
             GenTree*   retBuffStore = comp->gtNewIndStoreObj(info.GetRetLayout(), retBuffAddr, value);
 
             value = impAssignStruct(retBuffStore, value, CHECK_SPILL_ALL);
-            impSpillNoneAppendTree(value);
+            SpillNoneAppendTree(value);
 
             if (info.retDesc.GetRegCount() == 0)
             {
@@ -12469,7 +12449,7 @@ void Importer::impReturnInstruction(INDEBUG(bool isTailcall))
 
             if (value->IsCall() && value->AsCall()->TreatAsRequiresRetBufArg())
             {
-                value = impSpillPseudoReturnBufferCall(value->AsCall());
+                value = SpillPseudoReturnBufferCall(value->AsCall());
             }
 
 #if FEATURE_MULTIREG_RET
@@ -12483,7 +12463,7 @@ void Importer::impReturnInstruction(INDEBUG(bool isTailcall))
         }
     }
 
-    impSpillNoneAppendTree(ret);
+    SpillNoneAppendTree(ret);
 }
 
 void Importer::impAddPendingEHSuccessors(BasicBlock* block)
@@ -12576,7 +12556,7 @@ void Importer::ImportSingleBlockMethod(BasicBlock* block)
     }
 }
 
-void Importer::impImportBlock(BasicBlock* block)
+void Importer::ImportBlock(BasicBlock* block)
 {
     // BBF_INTERNAL blocks only exist during importation due to EH canonicalization. We need to
     // handle them specially. In particular, there is no IL to import for them, but we do need
@@ -12648,7 +12628,7 @@ void Importer::impImportBlock(BasicBlock* block)
 
     if (verCurrentState.esStackDepth != 0)
     {
-        reimportSpillClique = impSpillStackAtBlockEnd(block);
+        reimportSpillClique = SpillStackAtBlockEnd(block);
     }
 
     // Some of the append/spill logic works on currentBlock
@@ -12676,7 +12656,7 @@ void Importer::impImportBlock(BasicBlock* block)
     }
 }
 
-bool Importer::impSpillStackAtBlockEnd(BasicBlock* block)
+bool Importer::SpillStackAtBlockEnd(BasicBlock* block)
 {
     JITDUMP("\nSpilling %u stack entries at the end of " FMT_BB "\n", verCurrentState.esStackDepth, block->bbNum);
 
@@ -12883,7 +12863,7 @@ bool Importer::impSpillStackAtBlockEnd(BasicBlock* block)
                 assert(!store->IsNothingNode());
             }
 
-            impSpillNoneAppendTree(store);
+            SpillNoneAppendTree(store);
         }
     }
 
@@ -13331,7 +13311,7 @@ void Importer::Import()
 
     while (BasicBlock* block = impPopPendingBlock())
     {
-        impImportBlock(block);
+        ImportBlock(block);
 
         if (compDonotInline())
         {
@@ -13434,19 +13414,11 @@ GenTreeLclAddr* Compiler::impIsLocalAddress(GenTree* tree)
     return tree->OperIs(GT_LCL_ADDR) ? tree->AsLclAddr() : nullptr;
 }
 
-//------------------------------------------------------------------------
-// impMakeDiscretionaryInlineObservations: make observations that help
-// determine the profitability of a discretionary inline
+// Make observations that help determine the profitability of a discretionary inline
 //
-// Arguments:
-//    pInlineInfo -- InlineInfo for the inline, or null for the prejit root
-//    inlineResult -- InlineResult accumulating information about this inline
-//
-// Notes:
-//    If inlining or prejitting the root, this method also makes
-//    various observations about the method that factor into inline
-//    decisions. It sets `compNativeSizeEstimate` as a side effect.
-
+// If inlining or prejitting the root, this method also makes
+// various observations about the method that factor into inline
+// decisions. It sets `compNativeSizeEstimate` as a side effect.
 void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, InlineResult* inlineResult)
 {
     assert((pInlineInfo != nullptr && compIsForInlining()) || // Perform the actual inlining.
@@ -13940,9 +13912,7 @@ InlineCandidateInfo* Importer::CheckCanInline(GenTreeCall*           call,
     return param.inlineCandidateInfo;
 }
 
-//-----------------------------------------------------------------------------
-// impInlineIsGuaranteedThisDerefBeforeAnySideEffects: Check if a dereference in
-// the inlinee can guarantee that the "this" pointer is non-NULL.
+// Check if a dereference in the inlinee can guarantee that the "this" pointer is non-NULL.
 //
 // Arguments:
 //    additionalTree - a tree to check for side effects
@@ -15144,13 +15114,8 @@ public:
     }
 };
 
-//------------------------------------------------------------------------
-// addFatPointerCandidate: mark the call and the method, that they have a fat pointer candidate.
-//                         Spill ret_expr in the call node, because they can't be cloned.
-//
-// Arguments:
-//    call - fat calli candidate
-//
+// Mark the call and the method, that they have a fat pointer candidate.
+// Spill ret_expr in the call node, because they can't be cloned.
 void Importer::addFatPointerCandidate(GenTreeCall* call)
 {
     JITDUMP("Marking call [%06u] as fat pointer candidate\n", call->GetID());
@@ -15160,12 +15125,9 @@ void Importer::addFatPointerCandidate(GenTreeCall* call)
     helper.StoreRetExprResultsInArgs(call);
 }
 
-//------------------------------------------------------------------------
-// considerGuardedDevirtualization: see if we can profitably guess at the
-//    class involved in an interface or virtual call.
+// See if we can profitably guess at the class involved in an interface or virtual call.
 //
 // Arguments:
-//
 //    call - potential guarded devirtualization candidate
 //    ilOffset - IL offset of the call instruction
 //    isInterface - true if this is an interface call
@@ -15282,12 +15244,9 @@ void Importer::considerGuardedDevirtualization(
                                         likelihood);
 }
 
-//------------------------------------------------------------------------
-// addGuardedDevirtualizationCandidate: potentially mark the call as a guarded
-//    devirtualization candidate
+// Potentially mark the call as a guarded devirtualization candidate
 //
 // Notes:
-//
 // Call sites in rare or unoptimized code, and calls that require cookies are
 // not marked as candidates.
 //
@@ -15390,12 +15349,7 @@ void Importer::addExpRuntimeLookupCandidate(GenTreeCall* call)
     call->SetExpRuntimeLookup();
 }
 
-//------------------------------------------------------------------------
-// impIsClassExact: check if a class handle can only describe values
-//    of exactly one class.
-//
-// Arguments:
-//    classHnd - handle for class in question
+// Check if a class handle can only describe values of exactly one class.
 //
 // Returns:
 //    true if class is final and not subject to special casting from
@@ -15428,17 +15382,7 @@ bool Compiler::impIsClassExact(CORINFO_CLASS_HANDLE classHnd)
     return false;
 }
 
-//------------------------------------------------------------------------
-// impCanSkipCovariantStoreCheck: see if storing a ref type value to an array
-//    can skip the array store covariance check.
-//
-// Arguments:
-//    value -- tree producing the value to store
-//    array -- tree representing the array to store to
-//
-// Returns:
-//    true if the store does not require a covariance check.
-//
+// See if storing a ref type value to an array can skip the array store covariance check.
 bool Importer::impCanSkipCovariantStoreCheck(GenTree* value, GenTree* array)
 {
     // We should only call this when optimizing.
@@ -15540,11 +15484,11 @@ bool Importer::impCanSkipCovariantStoreCheck(GenTree* value, GenTree* array)
     return false;
 }
 
-void Importer::impImportInitObj(GenTree* dstAddr, ClassLayout* layout)
+void Importer::ImportInitObj(GenTree* dstAddr, ClassLayout* layout)
 {
     // We have to spill GLOB_REFs even if the destination is a local,
     // we've got an address so the local is "address taken".
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("INITOBJ stack spill temp"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("INITOBJ stack spill temp"));
 
     GenTree* initValue;
 
@@ -15579,14 +15523,14 @@ void Importer::impImportInitObj(GenTree* dstAddr, ClassLayout* layout)
         store = comp->gtNewIndStoreObj(layout, dstAddr, initValue);
     }
 
-    impSpillNoneAppendTree(store);
+    SpillNoneAppendTree(store);
 }
 
-void Importer::impImportCpObj(GenTree* dstAddr, GenTree* srcAddr, ClassLayout* layout)
+void Importer::ImportCpObj(GenTree* dstAddr, GenTree* srcAddr, ClassLayout* layout)
 {
     // We have to spill GLOB_REFs even if the destination is a local,
     // we've got an address so the local is "address taken".
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("CPOBJ stack spill temp"));
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("CPOBJ stack spill temp"));
 
     GenTree* load = nullptr;
 
@@ -15629,10 +15573,10 @@ void Importer::impImportCpObj(GenTree* dstAddr, GenTree* srcAddr, ClassLayout* l
         store = comp->gtNewIndStoreObj(layout, dstAddr, load);
     }
 
-    impSpillNoneAppendTree(store);
+    SpillNoneAppendTree(store);
 }
 
-void Importer::impImportInitBlk(unsigned prefixFlags)
+void Importer::ImportInitBlk(unsigned prefixFlags)
 {
     // TODO-MIKE-Review: Currently INITBLK ignores the unaligned prefix.
 
@@ -15670,11 +15614,11 @@ void Importer::impImportInitBlk(unsigned prefixFlags)
         init = store;
     }
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("INITBLK stack spill temp"));
-    impSpillNoneAppendTree(init);
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("INITBLK stack spill temp"));
+    SpillNoneAppendTree(init);
 }
 
-void Importer::impImportCpBlk(unsigned prefixFlags)
+void Importer::ImportCpBlk(unsigned prefixFlags)
 {
     // TODO-MIKE-Review: Currently CPBLK ignores the unaligned prefix.
 
@@ -15709,11 +15653,11 @@ void Importer::impImportCpBlk(unsigned prefixFlags)
         copy = store;
     }
 
-    impSpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("CPBLK stack spill temp"));
-    impSpillNoneAppendTree(copy);
+    SpillSideEffects(GTF_GLOB_EFFECT, CHECK_SPILL_ALL DEBUGARG("CPBLK stack spill temp"));
+    SpillNoneAppendTree(copy);
 }
 
-GenTree* Importer::impImportPop(BasicBlock* block)
+GenTree* Importer::ImportPop(BasicBlock* block)
 {
     StackEntry           se     = impPopStack();
     CORINFO_CLASS_HANDLE clsHnd = se.seTypeInfo.GetClassHandle();
@@ -16063,7 +16007,7 @@ GenTree* Importer::impCheckForNullPointer(GenTree* addr)
 
     LclVarDsc* lcl = lvaNewTemp(addr->GetType(), true DEBUGARG("CheckForNullPointer"));
     GenTree*   asg = comp->gtNewLclStore(lcl, addr->GetType(), addr);
-    impSpillNoneAppendTree(asg);
+    SpillNoneAppendTree(asg);
     return comp->gtNewLclLoad(lcl, addr->GetType());
 }
 

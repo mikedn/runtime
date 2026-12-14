@@ -1173,7 +1173,7 @@ GenTree* Importer::impVectorT128Widen(const HWIntrinsicSignature& sig)
 
     GenTree* lo = NewVecNode(TYP_SIMD16, lower, eltType, 8, uses[0]);
     GenTree* hi = NewVecNode(TYP_SIMD16, upper, eltType, uses[1]);
-    impSpillAllAppendTree(impVectorStore(TYP_SIMD16, loAddr, lo));
+    SpillAllAppendTree(impVectorStore(TYP_SIMD16, loAddr, lo));
     return impVectorStore(TYP_SIMD16, hiAddr, hi);
 }
 
@@ -2341,7 +2341,7 @@ GenTree* Importer::impVectorT128Widen(const HWIntrinsicSignature& sig)
         hi = NewVecNode(TYP_SIMD16, NI_SSE2_UnpackHigh, eltType, uses[1], sign[1]);
     }
 
-    impSpillAllAppendTree(impVectorStore(TYP_SIMD16, loAddr, lo));
+    SpillAllAppendTree(impVectorStore(TYP_SIMD16, loAddr, lo));
     return impVectorStore(TYP_SIMD16, hiAddr, hi);
 }
 
@@ -2394,7 +2394,7 @@ GenTree* Importer::impVectorT256Widen(const HWIntrinsicSignature& sig)
     hi = NewVecNode(TYP_SIMD32, extractIntrinsic, eltType, uses[1], comp->gtNewIconNode(1));
     hi = NewVecNode(TYP_SIMD32, widenIntrinsic, eltType, hi);
 
-    impSpillAllAppendTree(impVectorStore(TYP_SIMD32, loAddr, lo));
+    SpillAllAppendTree(impVectorStore(TYP_SIMD32, loAddr, lo));
     return impVectorStore(TYP_SIMD32, hiAddr, hi);
 }
 

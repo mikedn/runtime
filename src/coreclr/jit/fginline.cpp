@@ -1016,7 +1016,7 @@ bool Compiler::inlImportReturn(Importer&            importer,
         // lack of optimizations caused by address exposed.
         // No FX diffs if done so it's probably very rare so not worth the trouble now.
 
-        retExpr = importer.impSpillPseudoReturnBufferCall(retExpr->AsCall());
+        retExpr = importer.SpillPseudoReturnBufferCall(retExpr->AsCall());
     }
 
     if (LclVarDsc* lcl = inlineInfo->retSpillTempLcl)
@@ -1028,7 +1028,7 @@ bool Compiler::inlImportReturn(Importer&            importer,
             store = importer.impAssignStruct(store, retExpr, Importer::CHECK_SPILL_NONE);
         }
 
-        importer.impSpillNoneAppendTree(store);
+        importer.SpillNoneAppendTree(store);
 
         if (inlineInfo->retExpr == nullptr)
         {

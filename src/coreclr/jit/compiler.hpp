@@ -620,7 +620,7 @@ inline void Compiler::gtChangeOperToNullCheck(GenTree* tree)
     assert(tree->OperIs(GT_FIELD_ADDR, GT_IND_LOAD, GT_IND_LOAD_OBJ, GT_IND_LOAD_BLK));
 
     // TODO-MIKE-Cleanup: There are multiple places that have special handling for FIELD_ADDR.
-    // All that could probably done here instead. See impImportPop, inlInitInlineeArgs and
+    // All that could probably done here instead. See ImportPop, inlInitInlineeArgs and
     // gtTryRemoveBoxUpstreamEffects.
 
     tree->ChangeOper(GT_NULLCHECK);

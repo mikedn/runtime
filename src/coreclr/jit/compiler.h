@@ -1598,8 +1598,8 @@ public:
     void SpillStackCheck(GenTree* tree, unsigned chkLevel);
     void SpillStack(GenTree* tree, unsigned chkLevel);
     Statement* impAppendTree(GenTree* tree, unsigned chkLevel);
-    Statement* impSpillAllAppendTree(GenTree* tree);
-    Statement* impSpillNoneAppendTree(GenTree* tree);
+    Statement* SpillAllAppendTree(GenTree* tree);
+    Statement* SpillNoneAppendTree(GenTree* tree);
     void impAppendTempStore(LclVarDsc* lcl, GenTree* val, unsigned curLevel);
     void impAppendTempStore(LclVarDsc* lcl, GenTree* val, ClassLayout* layout, unsigned curLevel);
     void impAppendTempStore(LclVarDsc* lcl, GenTree* val, CORINFO_CLASS_HANDLE structHnd, unsigned curLevel);
@@ -1693,12 +1693,12 @@ public:
     static const unsigned MAX_TREE_SIZE = 200;
     bool impCanSpillNow(OPCODE prevOpcode);
 
-    void impSpillStackEntry(unsigned level DEBUGARG(const char* reason));
+    void SpillStackEntry(unsigned level DEBUGARG(const char* reason));
 
     void EnsureStackSpilled(bool ignoreLeaves DEBUGARG(const char* reason));
     void SpillCatchArg();
-    void impSpillSideEffects(GenTreeFlags spillSideEffects, unsigned chkLevel DEBUGARG(const char* reason));
-    void impSpillLclReferences(LclVarDsc* lcl);
+    void SpillSideEffects(GenTreeFlags spillSideEffects, unsigned chkLevel DEBUGARG(const char* reason));
+    void SpillLclReferences(LclVarDsc* lcl);
 
     BasicBlock* impPushCatchArgOnStack(BasicBlock* hndBlk, CORINFO_CLASS_HANDLE clsHnd, bool isSingleBlockFilter);
     GenTree* impNewCatchArg();
@@ -1719,8 +1719,8 @@ public:
     void impBranchToNextBlock(BasicBlock* block, GenTree* op1, GenTree* op2);
 
     void ImportSingleBlockMethod(BasicBlock* block);
-    void impImportBlock(BasicBlock* block);
-    bool impSpillStackAtBlockEnd(BasicBlock* block);
+    void ImportBlock(BasicBlock* block);
+    bool SpillStackAtBlockEnd(BasicBlock* block);
 
     // Assumes that "block" is a basic block that completes with a non-empty stack. We will assign the values
     // on the stack to local variables (the "spill temp" variables). The successor blocks will assume that
@@ -1775,8 +1775,8 @@ public:
     void PushLclLoad(LclVarDsc* lcl);
     void ImportLdArg(unsigned ilArgNum);
     void ImportLdLoc(unsigned ilLclNum);
-    bool impInlineReturnInstruction();
-    void impReturnInstruction(INDEBUG(bool isTailcall = false));
+    bool InlineRet();
+    void ImportRet(INDEBUG(bool isTailcall = false));
     void ImportConvToFloat(var_types toType, genTreeOps itofOper);
     void ImportConvOvf(var_types toType, bool toUnsigned, bool fromUnsigned);
     void ImportSmallIntConv(var_types toType);
@@ -2011,12 +2011,12 @@ public:
 #if FEATURE_MULTIREG_RET
     GenTree* impCanonicalizeMultiRegReturnValue(GenTree* value, CORINFO_CLASS_HANDLE retClass);
 #endif
-    GenTree* impSpillPseudoReturnBufferCall(GenTreeCall* call);
+    GenTree* SpillPseudoReturnBufferCall(GenTreeCall* call);
     GenTree* CreateClassInitTree(CORINFO_RESOLVED_TOKEN* pResolvedToken);
     GenTree* impImportStaticReadOnlyField(void* fldAddr, var_types lclTyp);
-    GenTreeFieldAddr* impImportFieldAddr(GenTree*                      addr,
-                                         const CORINFO_RESOLVED_TOKEN& resolvedToken,
-                                         const CORINFO_FIELD_INFO&     fieldInfo);
+    GenTreeFieldAddr* ImportLdFldA(GenTree*                      addr,
+                                   const CORINFO_RESOLVED_TOKEN& resolvedToken,
+                                   const CORINFO_FIELD_INFO&     fieldInfo);
     GenTree* impImportFieldInstanceAddrHelper(OPCODE                    opcode,
                                               GenTree*                  objPtr,
                                               CORINFO_RESOLVED_TOKEN*   resolvedToken,
@@ -2026,16 +2026,16 @@ public:
     GenTree* impImportStaticFieldAddressHelper(OPCODE                    opcode,
                                                CORINFO_RESOLVED_TOKEN*   resolvedToken,
                                                const CORINFO_FIELD_INFO& fieldInfo);
-    GenTree* impImportLdSFld(OPCODE                    opcode,
-                             CORINFO_RESOLVED_TOKEN*   resolvedToken,
-                             const CORINFO_FIELD_INFO& fieldInfo,
-                             unsigned                  prefixFlags);
+    GenTree* ImportLdSFld(OPCODE                    opcode,
+                          CORINFO_RESOLVED_TOKEN*   resolvedToken,
+                          const CORINFO_FIELD_INFO& fieldInfo,
+                          unsigned                  prefixFlags);
 
-    GenTree* impImportStSFld(GenTree*                  value,
-                             CORINFO_CLASS_HANDLE      valueStructType,
-                             CORINFO_RESOLVED_TOKEN*   resolvedToken,
-                             const CORINFO_FIELD_INFO& fieldInfo,
-                             unsigned                  prefixFlags);
+    GenTree* ImportStSFld(GenTree*                  value,
+                          CORINFO_CLASS_HANDLE      valueStructType,
+                          CORINFO_RESOLVED_TOKEN*   resolvedToken,
+                          const CORINFO_FIELD_INFO& fieldInfo,
+                          unsigned                  prefixFlags);
 
     GenTree* CreateStaticFieldHelperAccess(OPCODE                    opcode,
                                            CORINFO_RESOLVED_TOKEN*   resolvedToken,
@@ -2053,7 +2053,7 @@ public:
 
     GenTree* impImplicitR4orR8Cast(GenTree* tree, var_types dstTyp);
 
-    void impImportLeave(BasicBlock* block);
+    void ImportLeave(BasicBlock* block);
     void impResetLeaveBlock(BasicBlock* block, IL_OFFSET leaveOffset);
     GenTree* ImportUnsupportedNamedIntrinsic(CorInfoHelpFunc       helper,
                                              CORINFO_METHOD_HANDLE method,
@@ -2082,12 +2082,12 @@ public:
 
     bool impCanSkipCovariantStoreCheck(GenTree* value, GenTree* array);
 
-    void impImportInitObj(GenTree* dstAddr, ClassLayout* layout);
-    void impImportCpObj(GenTree* dstAddr, GenTree* srcAddr, ClassLayout* layout);
-    void impImportInitBlk(unsigned prefixFlags);
-    void impImportCpBlk(unsigned prefixFlags);
+    void ImportInitObj(GenTree* dstAddr, ClassLayout* layout);
+    void ImportCpObj(GenTree* dstAddr, GenTree* srcAddr, ClassLayout* layout);
+    void ImportInitBlk(unsigned prefixFlags);
+    void ImportCpBlk(unsigned prefixFlags);
 
-    GenTree* impImportPop(BasicBlock* block);
+    GenTree* ImportPop(BasicBlock* block);
 
     void ImportDup();
 
