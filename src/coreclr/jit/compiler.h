@@ -2263,7 +2263,6 @@ public:
                                                CORINFO_RESOLVED_TOKEN* ldftnToken);
 
     LclVarDsc* inlGetInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum);
-    GenTree* inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum);
     bool inlImportReturn(InlineInfo* inlineInfo, GenTree* op, CORINFO_CLASS_HANDLE retClsHnd);
 };
 
@@ -4371,6 +4370,9 @@ public:
     bool inlAnalyzeInlineeSignature(InlineInfo* inlineInfo);
     bool inlAnalyzeInlineeArg(InlineInfo* inlineInfo, unsigned argNum);
     GenTree* inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum);
+    GenTreeLclAddr* inlGetLdArgA(InlineInfo* inlineInfo, unsigned ilArgNum);
+    LclVarDsc* inlGetStArgLcl(InlineInfo* inlineInfo, unsigned ilArgNum);
+    LclVarDsc* inlAllocArgLcl(InlineInfo* inlineInfo, unsigned ilArgNum);
     bool inlAnalyzeInlineeLocals(InlineInfo* inlineInfo);
     LclVarDsc* inlGetInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum);
     LclVarDsc* inlAllocInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum);

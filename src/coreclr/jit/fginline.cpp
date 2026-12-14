@@ -1428,7 +1428,7 @@ bool Compiler::inlAnalyzeInlineeArg(InlineInfo* inlineInfo, unsigned argNum)
         argInfo.argIsInvariant = true;
 
 #ifdef FEATURE_SIMD
-        if (varTypeIsSIMD(lclAddr->GetLcl()->GetType()))
+        if (varTypeIsVec(lclAddr->GetLcl()->GetType()))
         {
             inlineInfo->hasSIMDTypeArgLocalOrReturn = true;
         }
@@ -1840,7 +1840,81 @@ GenTree* Compiler::inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum)
 
     // Argument is a complex expression - it must be evaluated into a temp.
 
-    LclVarDsc* tmpLcl = lvaAllocTemp(true DEBUGARG("inlinee arg"));
+    LclVarDsc* tmpLcl = inlAllocArgLcl(inlineInfo, ilArgNum);
+
+    // If we require strict exception order, then arguments must
+    // be evaluated in sequence before the body of the inlined method.
+    // So we need to evaluate them to a temp.
+    // Also, if arguments have global or local references, we need to
+    // evaluate them to a temp before the inlined body as the
+    // inlined body may be modifying the global ref.
+    //
+    // TODO-1stClassStructs: We currently do not reuse an existing local
+    // if it is a struct, because it requires some additional handling.
+
+    if (varTypeIsStruct(argInfo.paramType) || argInfo.argHasSideEff || argInfo.argHasGlobRef ||
+        argInfo.paramIsAddressTaken || argInfo.paramHasStores)
+    {
+        argNode = gtNewLclLoad(tmpLcl, varActualType(argInfo.paramType));
+    }
+    else
+    {
+        // Allocate a large LCL_LOAD node so we can replace it with any
+        // other node if it turns out to be single use.
+
+        argNode = gtNewLclLoadLarge(tmpLcl, varActualType(argInfo.paramType));
+
+        // Record argNode as the very first use of this argument.
+        // If there are no further uses of the arg, we may be
+        // able to use the actual arg node instead of the temp.
+        // If we do see any further uses, we will clear this.
+
+        argInfo.paramSingleUse = argNode;
+    }
+
+    return argNode;
+}
+
+GenTreeLclAddr* Compiler::inlGetLdArgA(InlineInfo* inlineInfo, unsigned ilArgNum)
+{
+    assert(ilArgNum < inlineInfo->ilArgCount);
+
+    InlArgInfo& argInfo = inlineInfo->ilArgInfo[ilArgNum];
+
+    assert(argInfo.paramIsAddressTaken);
+    assert(argInfo.paramSingleUse == nullptr);
+
+    if (!argInfo.paramHasLcl)
+    {
+        inlAllocArgLcl(inlineInfo, ilArgNum);
+    }
+
+    return gtNewLclAddr(argInfo.paramLcl, TYP_BYREF);
+}
+
+LclVarDsc* Compiler::inlGetStArgLcl(InlineInfo* inlineInfo, unsigned ilArgNum)
+{
+    assert(ilArgNum < inlineInfo->ilArgCount);
+
+    InlArgInfo& argInfo = inlineInfo->ilArgInfo[ilArgNum];
+
+    assert(argInfo.paramHasStores);
+    assert(argInfo.paramSingleUse == nullptr);
+
+    if (!argInfo.paramHasLcl)
+    {
+        return inlAllocArgLcl(inlineInfo, ilArgNum);
+    }
+
+    return argInfo.paramLcl;
+}
+
+LclVarDsc* Compiler::inlAllocArgLcl(InlineInfo* inlineInfo, unsigned ilArgNum)
+{
+    assert(ilArgNum < inlineInfo->ilArgCount);
+
+    InlArgInfo& argInfo = inlineInfo->ilArgInfo[ilArgNum];
+    LclVarDsc*  tmpLcl  = lvaAllocTemp(true DEBUGARG("inlinee arg"));
 
     if (argInfo.paramIsAddressTaken)
     {
@@ -1890,37 +1964,7 @@ GenTree* Compiler::inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum)
     argInfo.paramHasLcl = true;
     argInfo.paramLcl    = tmpLcl;
 
-    // If we require strict exception order, then arguments must
-    // be evaluated in sequence before the body of the inlined method.
-    // So we need to evaluate them to a temp.
-    // Also, if arguments have global or local references, we need to
-    // evaluate them to a temp before the inlined body as the
-    // inlined body may be modifying the global ref.
-    //
-    // TODO-1stClassStructs: We currently do not reuse an existing lclVar
-    // if it is a struct, because it requires some additional handling.
-
-    if (varTypeIsStruct(argInfo.paramType) || argInfo.argHasSideEff || argInfo.argHasGlobRef ||
-        argInfo.paramIsAddressTaken || argInfo.paramHasStores)
-    {
-        argNode = gtNewLclLoad(tmpLcl, varActualType(argInfo.paramType));
-    }
-    else
-    {
-        // Allocate a large LCL_VAR node so we can replace it with any
-        // other node if it turns out to be single use.
-
-        argNode = gtNewLclLoadLarge(tmpLcl, varActualType(argInfo.paramType));
-
-        // Record argNode as the very first use of this argument.
-        // If there are no further uses of the arg, we may be
-        // able to use the actual arg node instead of the temp.
-        // If we do see any further uses, we will clear this.
-
-        argInfo.paramSingleUse = argNode;
-    }
-
-    return argNode;
+    return tmpLcl;
 }
 
 void Compiler::inlInsertInlineeCode(InlineInfo* inlineInfo)

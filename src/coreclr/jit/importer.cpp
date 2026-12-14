@@ -8611,9 +8611,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
-                op1 = inlUseArg(impInlineInfo, ilArgNum);
-                noway_assert(op1->OperIs(GT_LCL_LOAD));
-                lcl = op1->AsLclLoad()->GetLcl();
+                lcl = comp->inlGetStArgLcl(impInlineInfo, ilArgNum);
             }
             else
             {
@@ -8883,11 +8881,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
-                // TODO-MIKE-Cleanup: It would make more sense to have inlUseParamAddr
-                // instead of getting a LCL_LOAD and changing it to LCL_ADDR.
-                op1 = inlUseArg(impInlineInfo, ilArgNum);
-                noway_assert(op1->OperIs(GT_LCL_LOAD));
-                op1 = op1->ChangeToLclAddr(TYP_BYREF, op1->AsLclLoad()->GetLcl());
+                op1 = comp->inlGetLdArgA(impInlineInfo, ilArgNum);
 
                 goto PUSH_ADRVAR;
             }
@@ -12294,7 +12288,7 @@ void Importer::ImportLdArg(unsigned ilArgNum)
             return;
         }
 
-        impPushOnStack(inlUseArg(impInlineInfo, ilArgNum), impInlineInfo->GetParamTypeInfo(ilArgNum));
+        impPushOnStack(comp->inlUseArg(impInlineInfo, ilArgNum), impInlineInfo->GetParamTypeInfo(ilArgNum));
     }
     else
     {
@@ -16748,11 +16742,6 @@ CORINFO_CLASS_HANDLE Importer::gtGetHelperArgClassHandle(GenTree* array)
 LclVarDsc* Importer::inlGetInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum)
 {
     return comp->inlGetInlineeLocal(inlineInfo, ilLocNum);
-}
-
-GenTree* Importer::inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum)
-{
-    return comp->inlUseArg(inlineInfo, ilArgNum);
 }
 
 bool Importer::inlImportReturn(InlineInfo* inlineInfo, GenTree* op, CORINFO_CLASS_HANDLE retClsHnd)
