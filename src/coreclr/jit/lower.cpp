@@ -2246,7 +2246,7 @@ void Lowering::RehomeParamForFastTailCall(LclVarDsc* paramLcl,
             tmpLcl                    = comp->lvaAllocTemp(true DEBUGARG("fast tail call param temp"));
             tmpLcl->lvDoNotEnregister = paramLcl->lvDoNotEnregister;
 
-            var_types type = varActualType(paramLcl->GetType());
+            var_types type = paramLcl->GetType();
 
             if (varTypeIsStruct(type))
             {
@@ -2254,6 +2254,7 @@ void Lowering::RehomeParamForFastTailCall(LclVarDsc* paramLcl,
             }
             else
             {
+                type = varActualType(type);
                 tmpLcl->SetType(type);
             }
 
@@ -2284,6 +2285,8 @@ void Lowering::RehomeParamForFastTailCall(LclVarDsc* paramLcl,
                 // decided that it's not needed and changing the type here is also pointless.
                 // Removing this results in one byte diff in corelib PMI diff due to a movzx being
                 // changed to a mov. The movzx was indeed redundant.
+                // This is definitely correct for any DNER local, we're just loading and widening
+                // at the same time. The question is what does this do for enregistered params.
 
                 if (paramLcl->lvNormalizeOnLoad())
                 {

@@ -1860,8 +1860,8 @@ private:
                                                             : actualOp1->AsLclUse()->GetDef()->GetLcl();
 
             // TODO-MIKE-Review: Usually we can't eliminate load "normalization" casts.
-            // They're usually present on every LCL_VAR use so we'll never get assertions
-            // about the LCL_VAR value itself (e.g. usually we have "if ((byte)b < 42)",
+            // They're usually present on every LCL_LOAD so we'll never get assertions
+            // about the loaded value itself (e.g. usually we have "if ((byte)b < 42)",
             // not "if (b < 42)"). xunit assemblies have a few cases where these casts do
             // get eliminated but it turns out that this skews register allocation in such
             // a way that the codegen end up being worse.

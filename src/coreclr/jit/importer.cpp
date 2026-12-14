@@ -12339,9 +12339,9 @@ void Importer::PushLclLoad(LclVarDsc* lcl)
 {
     var_types type = lcl->GetType();
 
-    if (!lcl->lvNormalizeOnLoad())
+    if (lcl->lvNormalizeOnStore())
     {
-        type = varActualType(type);
+        type = TYP_INT;
     }
 
     impPushOnStack(comp->gtNewLclLoad(lcl, type), lcl->lvImpTypeInfo);

@@ -1328,7 +1328,7 @@ bool Compiler::inlAnalyzeInlineeSignature(InlineInfo* inlineInfo)
 
             argNode = gtNewOperNode(GT_CONV, varConvType(paramType), argNode);
 
-            if (argInfo[i].argNode->OperIsConst())
+            if (argInfo[i].argNode->IsIntegralConst())
             {
                 argNode = gtFoldExprConst(argNode);
                 assert(argNode->OperIsConst());
@@ -1812,9 +1812,9 @@ GenTree* Compiler::inlUseArg(InlineInfo* inlineInfo, unsigned ilArgNum)
         {
             var_types paramType = argInfo.paramType;
 
-            if (!lcl->lvNormalizeOnLoad())
+            if (lcl->lvNormalizeOnStore())
             {
-                paramType = varActualType(paramType);
+                paramType = TYP_INT;
             }
 
             argNode = gtNewLclLoad(lcl, paramType);

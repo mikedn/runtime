@@ -1062,7 +1062,7 @@ void SsaRenameDomTreeVisitor::RenameLclStore(GenTreeLclRef* store, BasicBlock* b
         def->AsLclDef()->SetLcl(lcl);
         def->AsLclDef()->SetBlock(block);
         def->AsLclDef()->SetValue(value);
-        def->SetType(lcl->lvNormalizeOnStore() ? varActualType(lcl->GetType()) : lcl->GetType());
+        def->SetType(lcl->lvNormalizeOnStore() ? TYP_INT : lcl->GetType());
         def->gtFlags = defFlags | value->GetSideEffects() | GTF_ASG;
 
         renameStack.PushLclDef(block, lcl, def->AsLclDef());

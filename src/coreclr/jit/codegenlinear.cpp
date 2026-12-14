@@ -1451,20 +1451,17 @@ void CodeGen::UnspillRegCandidateLclLoad(GenTreeLclLoad* node)
 #if defined(TARGET_XARCH) || defined(TARGET_ARM64)
     // TODO-MIKE-Review: This stuff is dubious...
 
-    // Load local variable from its home location.
-    // In most cases the tree type will indicate the correct type to use for the load.
-    // However, if it is NOT a normalizeOnLoad lclVar (i.e. NOT a small int that always gets
-    // widened when loaded into a register), and its size is not the same as the actual register type
-    // of the lclVar, then we need to change the type of the tree node when loading.
-    // This situation happens due to "optimizations" that avoid a cast and
-    // simply retype the node when using long type lclVar as an int.
-    // While loading the int in that case would work for this use of the lclVar, if it is
-    // later used as a long, we will have incorrectly truncated the long.
-    // In the normalizeOnLoad case ins_Load will return an appropriate sign- or zero-
-    // extending load.
+    // In most cases the node type will indicate the correct type to use for the load.
+    // However, if it is NOT a "normalize on load" local, and its size is not the same as
+    // the actual register type of the local, then we need to change the type of the node when loading.
+    // This situation happens due to "optimizations" that avoid a TRUNC of a LONG local
+    // and simply retype the load node to INT.
+    // Obviously, we can't truncate when unspilling, subsequent uses may need the non-truncated value.
+
     var_types lclActualType = varActualType(lcl->GetRegisterType());
     assert(lclActualType != TYP_UNDEF);
-    if (regType != lclActualType && !varTypeIsGC(regType) && !lcl->lvNormalizeOnLoad())
+
+    if ((regType != lclActualType) && !varTypeIsGC(regType) && !lcl->lvNormalizeOnLoad())
     {
         assert(!varTypeIsGC(lcl->GetType()));
         regType = lclActualType;

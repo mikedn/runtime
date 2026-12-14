@@ -1223,7 +1223,7 @@ GenTree* Compiler::morphAssertionPropagateOvfUnsigned(GenTreeUnOp* node)
 
     if (lcl->IsAddressExposed() || lcl->lvNormalizeOnLoad())
     {
-        // TODO-MIKE-CQ: It's not entirely clear what the problem with lvNormalizeOnLoad is here.
+        // TODO-MIKE-CQ: It's not entirely clear what the problem with NormalizeOnLoad is here.
         // Old code tried to handle this case but it was broken and removing it produced no diffs.
         // This happens when a small int promoted field or param local is casted to another small
         // int type, which isn't exactly common. See morph-assertion-short-param-byte-cast.cs.
@@ -1268,7 +1268,7 @@ GenTree* Compiler::morphAssertionPropagateConv(GenTreeUnOp* conv)
         return nullptr;
     }
 
-    // TODO-MIKE-CQ: It's not entirely clear what the problem with lvNormalizeOnLoad is here.
+    // TODO-MIKE-CQ: It's not entirely clear what the problem with NormalizeOnLoad is here.
     // Old code tried to handle this case but it was broken and removing it produced no diffs.
     // This happens when a small int promoted field or param local is casted to another small
     // int type, which isn't exactly common. See morph-assertion-short-param-byte-cast.cs.
