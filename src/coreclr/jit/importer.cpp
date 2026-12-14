@@ -5275,7 +5275,7 @@ GenTree* Importer::ImportLdSFld(OPCODE                    opcode,
     case CORINFO_FIELD_INTRINSIC_ISLITTLEENDIAN:
         assert(opcode == CEE_LDSFLD);
 #if BIGENDIAN
-        return comp->gtNewIconNode(0, varActualType(lclTyp));
+        return comp->gtNewIconNode(0, varActualType(fieldType));
 #else
         return comp->gtNewIconNode(1, varActualType(fieldType));
 #endif
@@ -8675,9 +8675,9 @@ void Importer::impImportBlockCode(BasicBlock* block)
             STLCL:
                 lclTyp = lcl->GetType();
 
-                if (!lcl->lvNormalizeOnLoad())
+                if (lcl->lvNormalizeOnStore())
                 {
-                    lclTyp = varActualType(lclTyp);
+                    lclTyp = TYP_INT;
                 }
             }
 
@@ -8761,17 +8761,17 @@ void Importer::impImportBlockCode(BasicBlock* block)
 
             // Create and append the store statement
 
-            if (varTypeIsStruct(lclTyp))
+            if (varTypeIsStruct(lcl->GetType()))
             {
-                op1 = impAssignStruct(comp->gtNewLclStore(lcl, lclTyp, op1), op1, CHECK_SPILL_ALL);
+                op1 = impAssignStruct(comp->gtNewLclStore(lcl, lcl->GetType(), op1), op1, CHECK_SPILL_ALL);
             }
             else
             {
-                op1 = impImplicitIorI4Cast(op1, lclTyp);
+                op1 = impImplicitIorI4Cast(op1, lcl->GetType());
 
 #ifdef TARGET_64BIT
                 // Downcast native int into int32 for x86 JIT compatiblity.
-                if (varActualTypeIsInt(lclTyp) && varTypeIsI(op1->GetType()))
+                if (varActualTypeIsInt(lcl->GetType()) && varTypeIsI(op1->GetType()))
                 {
                     if (varTypeIsGC(op1->GetType()))
                     {
@@ -8783,13 +8783,13 @@ void Importer::impImportBlockCode(BasicBlock* block)
 #endif
 
                 // TODO-MIKE-Review: This should be BADCODE.
-                assert((varActualType(lclTyp) == varActualType(op1->GetType())) ||
-                       ((lclTyp == TYP_I_IMPL) && op1->TypeIs(TYP_BYREF, TYP_REF)) ||
-                       ((lclTyp == TYP_BYREF) && op1->TypeIs(TYP_I_IMPL)) ||
-                       ((lclTyp == TYP_BYREF) && op1->TypeIs(TYP_REF)) ||
-                       (varTypeIsFloating(lclTyp) && varTypeIsFloating(op1->GetType())));
+                assert((varActualType(lcl->GetType()) == varActualType(op1->GetType())) ||
+                       (lcl->TypeIs(TYP_I_IMPL) && op1->TypeIs(TYP_BYREF, TYP_REF)) ||
+                       (lcl->TypeIs(TYP_BYREF) && op1->TypeIs(TYP_I_IMPL)) ||
+                       (lcl->TypeIs(TYP_BYREF) && op1->TypeIs(TYP_REF)) ||
+                       (varTypeIsFloating(lcl->GetType()) && varTypeIsFloating(op1->GetType())));
 
-                if (lclTyp == TYP_I_IMPL)
+                if (lcl->TypeIs(TYP_I_IMPL))
                 {
                     // When "&var" is created, we assume it is a byref. If it is being assigned
                     // to a TYP_I_IMPL var, change the type to prevent unnecessary GC info.
@@ -8798,7 +8798,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                         op1->SetType(TYP_I_IMPL);
                     }
                 }
-                else if (lclTyp == TYP_REF)
+                else if (lcl->TypeIs(TYP_REF))
                 {
                     // If this is a local and the local is a ref type, see
                     // if we can improve type information based on the
@@ -8825,9 +8825,10 @@ void Importer::impImportBlockCode(BasicBlock* block)
                         }
                     }
                 }
-                else if ((lclTyp != op1->GetType()) && varTypeIsFloating(lclTyp) && varTypeIsFloating(op1->GetType()))
+                else if ((lcl->GetType() != op1->GetType()) && varTypeIsFloating(lcl->GetType()) &&
+                         varTypeIsFloating(op1->GetType()))
                 {
-                    op1 = comp->gtNewOperNode(lclTyp == TYP_DOUBLE ? GT_FXT : GT_FTRUNC, lclTyp, op1);
+                    op1 = comp->gtNewOperNode(lcl->TypeIs(TYP_DOUBLE) ? GT_FXT : GT_FTRUNC, lcl->GetType(), op1);
                 }
 
                 op1 = comp->gtNewLclStore(lcl, lclTyp, op1);
