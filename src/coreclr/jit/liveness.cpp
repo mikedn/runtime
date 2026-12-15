@@ -1184,6 +1184,7 @@ bool Liveness::ComputeLifeLIR(LiveSet& liveOut, LiveSet keepAlive, BasicBlock* b
             break;
         }
 
+        case GT_IND_LOAD:
         case GT_IND_LOAD_BLK:
         case GT_IND_LOAD_OBJ:
             if (node->IsUnusedValue())
