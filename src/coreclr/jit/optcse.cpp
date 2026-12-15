@@ -53,11 +53,8 @@ bool SsaOptimizer::IsCseCandidate(GenTree* node) const
         return node->AsOp()->GetOp(1)->GetLiberalVN() != node->GetLiberalVN();
 
     case GT_LCL_LOAD:
-        // TODO-MIKE-Review: Huh? What volatile LCL_LOAD?!?
-        // In general it doesn't make sense to CSE a LCL_LOAD. Though CSEing
-        // a DNER local may be useful...
-        // P.S. Probably this was referring to the lvVolatileHint crap...
-        return false; // Can't CSE a volatile LCL_VAR
+        // Older code generated INT loads followed by a CONV for small int AX loads. That CONV got CSEd.
+        return varTypeIsSmall(node->GetType()) && node->AsLclLoad()->GetLcl()->IsAddressExposed();
 
     // Loads
     case GT_IND_LOAD:

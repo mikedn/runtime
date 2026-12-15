@@ -358,6 +358,20 @@ GenTree* Compiler::moMorphLclLoad(GenTreeLclLoad* load)
     if (lcl->IsAddressExposed())
     {
         load->AddSideEffects(GTF_GLOB_REF);
+
+        // The importer is dumb and treats pretty much any local as "normalize on store",
+        // even if it doesn't know which locals will become "address exposed". Restore
+        // the "correct" type. An INT load followed by a CONV to the correct type works,
+        /// but then the CONV is more or less superfluous because LCL_LOAD itself widens,
+        // like all other loads do. The CONV can sometimes be eliminated and the INT load
+        // generates smaller code on x64 (mov instead of movzx/movsx) but then such a
+        // load may prevent store forwarding if the previous store had a smaller type.
+        if (varTypeIsSmall(lcl->GetType()) && load->TypeIs(TYP_INT))
+        {
+            load->SetType(lcl->GetType());
+        }
+
+        return load;
     }
 
     // Small int params, address exposed locals and promoted fields are widened on load.
