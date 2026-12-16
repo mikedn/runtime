@@ -855,6 +855,19 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
             }
         }
 #endif
+        else if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        {
+            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+            return vn;
+        }
+    }
+    else if (IsConst(arg0))
+    {
+        if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        {
+            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+            return vn;
+        }
     }
     else if (const VNHandle* h0 = IsHandle(arg0))
     {
@@ -870,6 +883,14 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
                 assert(type == TYP_INT);
                 return VNForIntCon(h0->addr != h1->addr);
             }
+        }
+    }
+    else if (arg0 == arg1)
+    {
+        if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        {
+            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+            return vn;
         }
     }
 
@@ -890,17 +911,8 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
 
     if (!m_func2VNMap->Find(func2, &vn))
     {
-        vn = EvalUsingMathIdentity(type, func, arg0, arg1);
-
-        if (vn == NoVN)
-        {
-            vn = GetAllocChunk<ChunkKind::Func2>(type)->AllocVN(func2);
-            m_func2VNMap->Add(func2, vn);
-        }
-        else
-        {
-            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
-        }
+        vn = GetAllocChunk<ChunkKind::Func2>(type)->AllocVN(func2);
+        m_func2VNMap->Add(func2, vn);
     }
 
     return vn;
