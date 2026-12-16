@@ -1587,6 +1587,7 @@ public:
 #endif
     GenTreeDblCon* ChangeToDblCon(double value);
     GenTreeDblCon* ChangeToDblCon(var_types type, double value);
+    GenTreeDblCon* ChangeToDblConBits(uint64_t bits);
     GenTreeFieldList* ChangeToFieldList();
     GenTreeLclLoad* ChangeToLclLoad(var_types type, LclVarDsc* lcl);
     GenTreeLclStore* ChangeToLclStore(var_types type, LclVarDsc* lcl, GenTree* value);
@@ -2820,6 +2821,11 @@ public:
     void SetValue(double val)
     {
         value = val;
+    }
+
+    void SetBits(uint64_t bits)
+    {
+        value = jitstd::bit_cast<double>(bits);
     }
 
     bool IsPositiveZero() const

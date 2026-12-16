@@ -11724,7 +11724,9 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
 
         if (fgVarNeedsExplicitZeroInit(lcl, bbInALoop, bbIsReturn))
         {
-            SpillNoneAppendTree(comp->gtNewLclStore(lcl, lcl->GetType(), comp->gtNewIconNode(0)));
+            SpillNoneAppendTree(comp->gtNewLclStore(lcl, lcl->GetType(), varTypeIsStruct(lcl->GetType())
+                                                                             ? comp->gtNewIconNode(0)
+                                                                             : comp->gtNewZeroConNode(lcl->GetType())));
         }
         else
         {

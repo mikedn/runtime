@@ -5000,7 +5000,7 @@ void CallInfo::SortArgs(Compiler* compiler, GenTreeCall* call, CallArgInfo** arg
     // Move all constant args to the end of the arg table.
     for (ssize_t i = last; i >= first; i--)
     {
-        if (argTable[i]->GetNode()->OperIs(GT_CNS_INT))
+        if (argTable[i]->GetNode()->OperIs(GT_CNS_INT, GT_CNS_DBL))
         {
             std::swap(argTable[i], argTable[last]);
             last--;

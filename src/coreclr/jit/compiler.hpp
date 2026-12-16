@@ -481,6 +481,17 @@ inline GenTreeDblCon* GenTree::ChangeToDblCon(double value)
     return dblCon;
 }
 
+inline GenTreeDblCon* GenTree::ChangeToDblConBits(uint64_t bits)
+{
+    assert(varTypeIsFloating(gtType));
+
+    SetOperResetFlags(GT_CNS_DBL);
+
+    GenTreeDblCon* dblCon = AsDblCon();
+    dblCon->SetBits(bits);
+    return dblCon;
+}
+
 inline GenTreeDblCon* GenTree::ChangeToDblCon(var_types type, double value)
 {
     assert(varTypeIsFloating(type));

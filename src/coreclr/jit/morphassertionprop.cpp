@@ -46,7 +46,7 @@ struct Compiler::MorphAssertion
 
     struct DblCon
     {
-        double value;
+        uint64_t bits;
     };
 
     struct Range
@@ -89,10 +89,10 @@ struct Compiler::MorphAssertion
             return (x.intCon.value == y.intCon.value) && (x.intCon.handleKind == y.intCon.handleKind);
 #ifndef TARGET_64BIT
         case ValueKind::LngCon:
-            return (x.lngCon.value == y.lngCon.value);
+            return x.lngCon.value == y.lngCon.value;
 #endif
         case ValueKind::DblCon:
-            return jitstd::bit_cast<uint64_t>(x.dblCon.value) == jitstd::bit_cast<uint64_t>(y.dblCon.value);
+            return x.dblCon.bits == y.dblCon.bits;
         case ValueKind::LclVar:
             return x.lcl.lclNum == y.lcl.lclNum;
         case ValueKind::Range:
@@ -408,7 +408,7 @@ void Compiler::morphAssertionTrace(const MorphAssertion& assertion, GenTree* nod
         break;
 #endif
     case ValueKind::DblCon:
-        printf("%#.17g", val.dblCon.value);
+        printf("%#.17g", jitstd::bit_cast<double>(val.dblCon.bits));
         break;
     case ValueKind::Range:
         printf("[%d..%d]", val.range.min, val.range.max);
@@ -545,10 +545,7 @@ void Compiler::morphAssertionGenerateEqual(GenTreeLclStore* store, GenTree* val)
         }
 #endif
 
-        if (lcl->TypeIs(TYP_LONG) && !val->TypeIs(TYP_LONG))
-        {
-            return;
-        }
+        assert(!lcl->TypeIs(TYP_LONG) || val->TypeIs(TYP_LONG));
 
         assertion.kind                  = Kind::Equal;
         assertion.valKind               = ValueKind::IntCon;
@@ -569,14 +566,9 @@ void Compiler::morphAssertionGenerateEqual(GenTreeLclStore* store, GenTree* val)
     case GT_CNS_DBL:
         assert((lcl->GetType() == store->GetType()) && (lcl->GetType() == val->GetType()));
 
-        if (_isnan(val->AsDblCon()->GetValue()))
-        {
-            return;
-        }
-
-        assertion.kind             = Kind::Equal;
-        assertion.valKind          = ValueKind::DblCon;
-        assertion.val.dblCon.value = val->AsDblCon()->GetValue();
+        assertion.kind            = Kind::Equal;
+        assertion.valKind         = ValueKind::DblCon;
+        assertion.val.dblCon.bits = val->AsDblCon()->GetBits();
         break;
 
     case GT_LCL_LOAD:
@@ -821,18 +813,9 @@ GenTree* Compiler::morphAssertionPropagateLclLoadConst(const MorphAssertion& ass
     switch (assertion.valKind)
     {
     case ValueKind::DblCon:
-        // There could be a positive zero and a negative zero, so don't propagate zeroes.
-        // TODO-MIKE-Review: So what?
-        // P.S. This is likely debris from old stupid code that was conflating copy and
-        // equality assertions.
-        if (val.dblCon.value == 0.0)
-        {
-            break;
-        }
-
         assert(lcl->GetType() == load->GetType());
 
-        conNode = load->ChangeToDblCon(lcl->GetType(), val.dblCon.value);
+        conNode = load->ChangeToDblConBits(val.dblCon.bits);
         break;
 
 #ifndef TARGET_64BIT

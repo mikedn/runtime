@@ -462,6 +462,7 @@ private:
             }
 #endif
 
+            // Ignore implicit LONG-INT truncation on uses.
             if (lcl->TypeIs(TYP_LONG) && !op2->TypeIs(TYP_LONG))
             {
                 return NO_ASSERTION_INDEX;
@@ -484,15 +485,6 @@ private:
 #endif
 
         case GT_CNS_DBL:
-            // TODO-MIKE-Cleanup: This doesn't really belong here. An "x == NaN" assertion is
-            // fine in itself, the problem is that we can't really substitute x with NaN in
-            // subsequent code because NaN has multiple values. And then "x == NaN" is always
-            // false so we shouldn't even see this case, except that VN doesn't handle this.
-            if (_isnan(op2->AsDblCon()->GetValue()))
-            {
-                return NO_ASSERTION_INDEX;
-            }
-
             assertion.op1.kind         = O1K_LCLVAR;
             assertion.op1.lclNum       = lcl->GetLclNum();
             assertion.op2.kind         = O2K_CONST_DOUBLE;
@@ -1303,7 +1295,8 @@ private:
         {
         case O2K_CONST_DOUBLE:
             // "x == 0.0" implies both "x == 0.0" and "x == -0.0" so we can't substitute x with 0.0.
-            if (val.dblCon.value == 0.0)
+            // "x == NaN" is always false and there are multiple NaN value so ignore that as well.
+            if ((val.dblCon.value == 0.0) || _isnan(val.dblCon.value))
             {
                 return nullptr;
             }
@@ -1369,7 +1362,8 @@ private:
         {
         case O2K_CONST_DOUBLE:
             // "x == 0.0" implies both "x == 0.0" and "x == -0.0" so we can't substitute x with 0.0.
-            if (val.dblCon.value == 0.0)
+            // "x == NaN" is always false and there are multiple NaN value so ignore that as well.
+            if ((val.dblCon.value == 0.0) || _isnan(val.dblCon.value))
             {
                 return nullptr;
             }
