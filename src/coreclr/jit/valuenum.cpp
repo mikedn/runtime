@@ -703,18 +703,6 @@ ValueNum ValueNumStore::VNZeroForType(var_types type)
     }
 }
 
-ValueNum ValueNumStore::VNNegZeroForType(var_types type)
-{
-    if (type == TYP_FLOAT)
-    {
-        return VNForFloatCon(jitstd::bit_cast<float>(0x80000000u));
-    }
-
-    assert(type == TYP_DOUBLE);
-
-    return VNForDoubleCon(jitstd::bit_cast<double>(0x8000000000000000ull));
-}
-
 ValueNum ValueNumStore::ZeroMapVN()
 {
     if (m_zeroMap == NoVN)
@@ -738,10 +726,6 @@ ValueNum ValueNumStore::VNOneForType(var_types type)
         return VNForSmallInt32Con(1);
     case TYP_LONG:
         return VNForSmallInt64Con(1);
-    case TYP_FLOAT:
-        return VNForFloatCon(1.0f);
-    case TYP_DOUBLE:
-        return VNForDoubleCon(1.0);
     default:
         unreached();
     }
@@ -1480,6 +1464,59 @@ const VNHandle* ValueNumStore::IsHandle(ValueNum vn) const
     }
 
     return &static_cast<ChunkData<ChunkKind::Handle>*>(c)->Get(ChunkOffset(vn));
+}
+
+bool ValueNumStore::IsZeroConst(ValueNum vn) const
+{
+    Chunk* c = m_chunks.Get(GetChunkNum(vn));
+
+    switch (c->m_kind)
+    {
+    case ChunkKind::ConstI32:
+        return static_cast<ChunkData<ChunkKind::ConstI32>*>(c)->Get(ChunkOffset(vn)) == 0;
+    case ChunkKind::ConstI64:
+        return static_cast<ChunkData<ChunkKind::ConstI64>*>(c)->Get(ChunkOffset(vn)) == 0;
+    case ChunkKind::ConstF32:
+        return static_cast<ChunkData<ChunkKind::ConstF32>*>(c)->Get(ChunkOffset(vn)) == 0;
+    case ChunkKind::ConstF64:
+        return static_cast<ChunkData<ChunkKind::ConstF64>*>(c)->Get(ChunkOffset(vn)) == 0;
+    default:
+        return vn == NullVN;
+    }
+}
+
+bool ValueNumStore::IsNegZeroConst(ValueNum vn) const
+{
+    Chunk* c = m_chunks.Get(GetChunkNum(vn));
+
+    switch (c->m_kind)
+    {
+    case ChunkKind::ConstF32:
+        return static_cast<ChunkData<ChunkKind::ConstF32>*>(c)->Get(ChunkOffset(vn)) == 0x80000000;
+    case ChunkKind::ConstF64:
+        return static_cast<ChunkData<ChunkKind::ConstF64>*>(c)->Get(ChunkOffset(vn)) == 0x8000000000000000;
+    default:
+        return false;
+    }
+}
+
+bool ValueNumStore::IsOneConst(ValueNum vn) const
+{
+    Chunk* c = m_chunks.Get(GetChunkNum(vn));
+
+    switch (c->m_kind)
+    {
+    case ChunkKind::ConstI32:
+        return static_cast<ChunkData<ChunkKind::ConstI32>*>(c)->Get(ChunkOffset(vn)) == 1;
+    case ChunkKind::ConstI64:
+        return static_cast<ChunkData<ChunkKind::ConstI64>*>(c)->Get(ChunkOffset(vn)) == 1;
+    case ChunkKind::ConstF32:
+        return static_cast<ChunkData<ChunkKind::ConstF32>*>(c)->Get(ChunkOffset(vn)) == jitstd::bit_cast<int32_t>(1.0f);
+    case ChunkKind::ConstF64:
+        return static_cast<ChunkData<ChunkKind::ConstF64>*>(c)->Get(ChunkOffset(vn)) == jitstd::bit_cast<int64_t>(1.0);
+    default:
+        return false;
+    }
 }
 
 bool ValueNumStore::CanSimplifyUnaryFunc(VNFunc vnf)
@@ -2228,7 +2265,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
     case VNOP_MUL:
     case VNOP_OVF_SMUL:
     case VNOP_OVF_UMUL:
-        if (vn0 == VNOneForType(type))
+        if (IsOneConst(vn0))
         {
             return vn1;
         }
@@ -2239,7 +2276,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
     case VNOP_RSZ:
     case VNOP_ROL:
     case VNOP_ROR:
-        if (vn0 == VNZeroForType(type))
+        if (IsZeroConst(vn0))
         {
             return vn0;
         }
@@ -2248,21 +2285,21 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
     case VNOP_ADD:
     case VNOP_OVF_SADD:
     case VNOP_OVF_UADD:
-        if (vn0 == VNZeroForType(type))
+        if (IsZeroConst(vn0))
         {
             return vn1;
         }
         break;
 
     case VNOP_FMUL:
-        if (vn0 == VNOneForType(type))
+        if (IsOneConst(vn0))
         {
             return vn1;
         }
         break;
 
     case VNOP_FADD:
-        if (vn0 == VNNegZeroForType(type))
+        if (IsNegZeroConst(vn0))
         {
             return vn1;
         }
@@ -2270,7 +2307,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
 
     case VNOP_OR:
     case VNOP_XOR:
-        if (vn0 == VNZeroForType(type))
+        if (IsZeroConst(vn0))
         {
             // TODO-MIKE-Cleanup: We get OR(I_IMPL, REF) from phOptimizeBools, so we need to bitcast
             // the arg to I_IMPL for the result to match the OR type. We should probably just insert
@@ -2280,28 +2317,28 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
         break;
 
     case VNF_COND_EQ:
-        if ((vn0 == NullVN) && IsKnownNonNull(vn1))
+        if (IsZeroConst(vn0) && IsKnownNonNull(vn1))
         {
             return VNZeroForType(type);
         }
         break;
 
     case VNF_COND_UGT:
-        if (int64_t value; IsConstInt(vn0, &value) && (value == 0))
+        if (IsZeroConst(vn0))
         {
             return VNZeroForType(type);
         }
         break;
 
     case VNF_COND_NE:
-        if ((vn0 == NullVN) && IsKnownNonNull(vn1))
+        if (IsZeroConst(vn0) && IsKnownNonNull(vn1))
         {
             return VNOneForType(type);
         }
         break;
 
     case VNF_COND_ULE:
-        if (int64_t value; IsConstInt(vn0, &value) && (value == 0))
+        if (IsZeroConst(vn0))
         {
             return VNOneForType(type);
         }
@@ -2350,7 +2387,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
     switch (func)
     {
     case VNOP_AND:
-        if (vn1 == VNZeroForType(type))
+        if (IsZeroConst(vn1))
         {
             return vn1;
         }
@@ -2367,7 +2404,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
     case VNOP_RSZ:
     case VNOP_ROL:
     case VNOP_ROR:
-        if (vn1 == VNZeroForType(type))
+        if (IsZeroConst(vn1))
         {
             return vn0;
         }
@@ -2375,7 +2412,7 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
 
     case VNOP_OR:
     case VNOP_XOR:
-        if (vn1 == VNZeroForType(type))
+        if (IsZeroConst(vn1))
         {
             // TODO-MIKE-Cleanup: We get OR(I_IMPL, REF) from phOptimizeBools, so we need to bitcast
             // the arg to I_IMPL for the result to match the OR type. We should probably just insert
@@ -2387,64 +2424,58 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
     case VNOP_MUL:
     case VNOP_OVF_SMUL:
     case VNOP_OVF_UMUL:
-        if (vn1 == VNZeroForType(type))
+        if (IsZeroConst(vn1))
         {
             return vn1;
         }
         [[fallthrough]];
     case VNOP_SDIV:
     case VNOP_UDIV:
-        if (vn1 == VNOneForType(type))
-        {
-            return vn0;
-        }
-        break;
-
     case VNOP_FMUL:
     case VNOP_FDIV:
-        if (vn1 == VNOneForType(type))
+        if (IsOneConst(vn1))
         {
             return vn0;
         }
         break;
 
     case VNOP_FSUB:
-        if (vn1 == VNZeroForType(type))
+        if (IsZeroConst(vn1))
         {
             return vn0;
         }
         break;
 
     case VNOP_FADD:
-        if (vn1 == VNNegZeroForType(type))
+        if (IsNegZeroConst(vn1))
         {
             return vn0;
         }
         break;
 
     case VNF_COND_EQ:
-        if ((vn1 == NullVN) && IsKnownNonNull(vn0))
+        if (IsZeroConst(vn1) && IsKnownNonNull(vn0))
         {
             return VNZeroForType(type);
         }
         break;
 
     case VNF_COND_ULT:
-        if (int64_t value; IsConstInt(vn1, &value) && (value == 0))
+        if (IsZeroConst(vn1))
         {
             return VNZeroForType(type);
         }
         break;
 
     case VNF_COND_NE:
-        if ((vn1 == NullVN) && IsKnownNonNull(vn0))
+        if (IsZeroConst(vn1) && IsKnownNonNull(vn0))
         {
             return VNOneForType(type);
         }
         break;
 
     case VNF_COND_UGE:
-        if (int64_t value; IsConstInt(vn1, &value) && (value == 0))
+        if (IsZeroConst(vn1))
         {
             return VNOneForType(type);
         }

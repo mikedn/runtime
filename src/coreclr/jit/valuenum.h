@@ -739,6 +739,9 @@ public:
     target_ssize_t GetConstByRef(ValueNum vn) const;
     double GetConstDouble(ValueNum vn) const;
     float GetConstFloat(ValueNum vn) const;
+    bool IsZeroConst(ValueNum vn) const;
+    bool IsNegZeroConst(ValueNum vn) const;
+    bool IsOneConst(ValueNum vn) const;
     bool IsNaNConst(ValueNum vn) const;
 
     template <typename T>
@@ -850,7 +853,6 @@ public:
 
     ValueNum VNForNIntZero();
     ValueNum VNZeroForType(var_types type);
-    ValueNum VNNegZeroForType(var_types type);
     ValueNum VNOneForType(var_types type);
 
     ValueNum ExsetCreate(ValueNum x);
