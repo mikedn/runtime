@@ -703,6 +703,18 @@ ValueNum ValueNumStore::VNZeroForType(var_types type)
     }
 }
 
+ValueNum ValueNumStore::VNNegZeroForType(var_types type)
+{
+    if (type == TYP_FLOAT)
+    {
+        return VNForFloatCon(jitstd::bit_cast<float>(0x80000000u));
+    }
+
+    assert(type == TYP_DOUBLE);
+
+    return VNForDoubleCon(jitstd::bit_cast<double>(0x8000000000000000ull));
+}
+
 ValueNum ValueNumStore::ZeroMapVN()
 {
     if (m_zeroMap == NoVN)
@@ -726,6 +738,10 @@ ValueNum ValueNumStore::VNOneForType(var_types type)
         return VNForSmallInt32Con(1);
     case TYP_LONG:
         return VNForSmallInt64Con(1);
+    case TYP_FLOAT:
+        return VNForFloatCon(1.0f);
+    case TYP_DOUBLE:
+        return VNForDoubleCon(1.0);
     default:
         unreached();
     }
@@ -2085,6 +2101,23 @@ TFp FpRem(TFp dividend, TFp divisor)
     return (TFp)fmod((double)dividend, (double)divisor);
 }
 
+bool ValueNumStore::IsNaNConst(ValueNum vn) const
+{
+    Chunk* c = m_chunks.Get(GetChunkNum(vn));
+
+    if (c->m_kind == ChunkKind::ConstF32)
+    {
+        return FloatTraits::IsNaN(GetConstFloat(vn));
+    }
+
+    if (c->m_kind == ChunkKind::ConstF64)
+    {
+        return DoubleTraits::IsNaN(GetConstDouble(vn));
+    }
+
+    return false;
+}
+
 template <typename T, typename Traits>
 static T EvalFloatOp(VNFunc vnf, T v0, T v1)
 {
@@ -2114,8 +2147,8 @@ static int EvalFloatComparison(VNFunc vnf, T v0, T v1)
 
     if (Traits::IsNaN(v0) || Traits::IsNaN(v1))
     {
-        return (vnf == VNF_COND_FNEU) || (vnf == VNF_COND_FGTU) || (vnf == VNF_COND_FGEU) || (vnf == VNF_COND_FLTU) ||
-               (vnf == VNF_COND_FLEU);
+        return (vnf == VNF_COND_FEQU) || (vnf == VNF_COND_FNEU) || (vnf == VNF_COND_FGTU) || (vnf == VNF_COND_FGEU) ||
+               (vnf == VNF_COND_FLTU) || (vnf == VNF_COND_FLEU);
     }
 
     switch (vnf)
@@ -2217,6 +2250,20 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
         }
         break;
 
+    case VNOP_FMUL:
+        if (vn0 == VNOneForType(type))
+        {
+            return vn1;
+        }
+        break;
+
+    case VNOP_FADD:
+        if (vn0 == VNNegZeroForType(type))
+        {
+            return vn1;
+        }
+        break;
+
     case VNOP_OR:
     case VNOP_XOR:
         if (vn0 == VNZeroForType(type))
@@ -2251,6 +2298,30 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
 
     case VNF_COND_ULE:
         if (int64_t value; IsConstInt(vn0, &value) && (value == 0))
+        {
+            return VNOneForType(type);
+        }
+        break;
+
+    case VNF_COND_FEQ:
+    case VNF_COND_FNE:
+    case VNF_COND_FLT:
+    case VNF_COND_FLE:
+    case VNF_COND_FGE:
+    case VNF_COND_FGT:
+        if (IsNaNConst(vn0))
+        {
+            return VNZeroForType(type);
+        }
+        break;
+
+    case VNF_COND_FEQU:
+    case VNF_COND_FNEU:
+    case VNF_COND_FLTU:
+    case VNF_COND_FLEU:
+    case VNF_COND_FGEU:
+    case VNF_COND_FGTU:
+        if (IsNaNConst(vn0))
         {
             return VNOneForType(type);
         }
@@ -2319,6 +2390,28 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
         }
         break;
 
+    case VNOP_FMUL:
+    case VNOP_FDIV:
+        if (vn1 == VNOneForType(type))
+        {
+            return vn0;
+        }
+        break;
+
+    case VNOP_FSUB:
+        if (vn1 == VNZeroForType(type))
+        {
+            return vn0;
+        }
+        break;
+
+    case VNOP_FADD:
+        if (vn1 == VNNegZeroForType(type))
+        {
+            return vn0;
+        }
+        break;
+
     case VNF_COND_EQ:
         if ((vn1 == NullVN) && IsKnownNonNull(vn0))
         {
@@ -2342,6 +2435,30 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
 
     case VNF_COND_UGE:
         if (int64_t value; IsConstInt(vn1, &value) && (value == 0))
+        {
+            return VNOneForType(type);
+        }
+        break;
+
+    case VNF_COND_FEQ:
+    case VNF_COND_FNE:
+    case VNF_COND_FLT:
+    case VNF_COND_FLE:
+    case VNF_COND_FGE:
+    case VNF_COND_FGT:
+        if (IsNaNConst(vn1))
+        {
+            return VNZeroForType(type);
+        }
+        break;
+
+    case VNF_COND_FEQU:
+    case VNF_COND_FNEU:
+    case VNF_COND_FLTU:
+    case VNF_COND_FLEU:
+    case VNF_COND_FGEU:
+    case VNF_COND_FGTU:
+        if (IsNaNConst(vn1))
         {
             return VNOneForType(type);
         }
@@ -2368,12 +2485,18 @@ ValueNum ValueNumStore::EvalFuncForEqualArgs(var_types type, VNFunc func, ValueN
     case VNF_COND_SLT:
     case VNF_COND_ULT:
     case VNF_COND_UGT:
+    case VNF_COND_FNE:
+    case VNF_COND_FLT:
+    case VNF_COND_FGT:
         return VNZeroForType(type);
     case VNF_COND_EQ:
     case VNF_COND_SGE:
     case VNF_COND_SLE:
     case VNF_COND_UGE:
     case VNF_COND_ULE:
+    case VNF_COND_FEQU:
+    case VNF_COND_FLEU:
+    case VNF_COND_FGEU:
         return VNOneForType(type);
     default:
         return NoVN;
