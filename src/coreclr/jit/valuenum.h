@@ -717,7 +717,7 @@ private:
     static bool VNFuncIsComparison(VNFunc vnf);
 
     static bool CanSimplifyUnaryFunc(VNFunc vnf);
-    static bool CanEvalForConstantArgs2(VNFunc vnf);
+    static bool CanSimplifyBinaryFunc(VNFunc vnf);
 
 public:
     static bool VNFuncIsCommutative(VNFunc vnf);

@@ -829,68 +829,67 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
     assert(func != VNF_MapSelect); // Use the special function VNForMapSelect defined for that.
     assert(func != VNF_CastClass);
 
-    if (IsConst(arg1))
+    if (CanSimplifyBinaryFunc(func))
     {
-        if (IsConst(arg0))
+        if (IsConst(arg1))
         {
-            if (CanEvalForConstantArgs2(func))
+            if (IsConst(arg0))
             {
-                ValueNum foldedVN = EvalFuncForConstantArgs(type, func, arg0, arg1);
-
-                if (foldedVN != NoVN)
+                if (ValueNum foldedVN = EvalFuncForConstantArgs(type, func, arg0, arg1); foldedVN != NoVN)
                 {
                     return foldedVN;
                 }
             }
-        }
 #if defined(TARGET_64BIT) || !defined(HOST_64BIT)
+            else if (const VNHandle* h0 = IsHandle(arg0))
+            {
+                if ((func == VNOP_ADD) && !compiler->opts.compReloc)
+                {
+                    if (const target_ssize_t* ofs = IsConstIntN(arg1))
+                    {
+                        return VNForHandle(reinterpret_cast<void*>(reinterpret_cast<ssize_t>(h0->addr) + *ofs),
+                                           h0->kind);
+                    }
+                }
+            }
+#endif
+            else if (ValueNum vn = EvalFuncForConstantArg1(type, func, arg0, arg1); vn != NoVN)
+            {
+                assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+                return vn;
+            }
+        }
+        else if (IsConst(arg0))
+        {
+            if (ValueNum vn = EvalFuncForConstantArg0(type, func, arg0, arg1); vn != NoVN)
+            {
+                assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+                return vn;
+            }
+        }
         else if (const VNHandle* h0 = IsHandle(arg0))
         {
-            if ((func == VNOP_ADD) && !compiler->opts.compReloc)
+            if (const VNHandle* h1 = IsHandle(arg1))
             {
-                if (const target_ssize_t* ofs = IsConstIntN(arg1))
+                if (func == VNF_COND_EQ)
                 {
-                    return VNForHandle(reinterpret_cast<void*>(reinterpret_cast<ssize_t>(h0->addr) + *ofs), h0->kind);
+                    assert(type == TYP_INT);
+                    return VNForIntCon(h0->addr == h1->addr);
+                }
+                else if (func == VNF_COND_NE)
+                {
+                    assert(type == TYP_INT);
+                    return VNForIntCon(h0->addr != h1->addr);
                 }
             }
         }
-#endif
-        else if (ValueNum vn = EvalFuncForConstantArg1(type, func, arg0, arg1); vn != NoVN)
+        else if (arg0 == arg1)
         {
-            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
-            return vn;
-        }
-    }
-    else if (IsConst(arg0))
-    {
-        if (ValueNum vn = EvalFuncForConstantArg0(type, func, arg0, arg1); vn != NoVN)
-        {
-            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
-            return vn;
-        }
-    }
-    else if (const VNHandle* h0 = IsHandle(arg0))
-    {
-        if (const VNHandle* h1 = IsHandle(arg1))
-        {
-            if (func == VNF_COND_EQ)
+            if (ValueNum vn = EvalFuncForEqualArgs(type, func, arg0); vn != NoVN)
             {
-                assert(type == TYP_INT);
-                return VNForIntCon(h0->addr == h1->addr);
+                assert(varActualType(TypeOfVN(vn)) == varActualType(type));
+                return vn;
             }
-            else if (func == VNF_COND_NE)
-            {
-                assert(type == TYP_INT);
-                return VNForIntCon(h0->addr != h1->addr);
-            }
-        }
-    }
-    else if (arg0 == arg1)
-    {
-        if (ValueNum vn = EvalFuncForEqualArgs(type, func, arg0); vn != NoVN)
-        {
-            assert(varActualType(TypeOfVN(vn)) == varActualType(type));
-            return vn;
         }
     }
 
@@ -1696,13 +1695,19 @@ ValueNum ValueNumStore::EvalFuncForConstantArgs(var_types type, VNFunc func, Val
     }
 }
 
-bool ValueNumStore::CanEvalForConstantArgs2(VNFunc vnf)
+bool ValueNumStore::CanSimplifyBinaryFunc(VNFunc vnf)
 {
     switch (vnf)
     {
     case VNOP_ADD:
+    case VNOP_OVF_SADD:
+    case VNOP_OVF_UADD:
     case VNOP_SUB:
+    case VNOP_OVF_SSUB:
+    case VNOP_OVF_USUB:
     case VNOP_MUL:
+    case VNOP_OVF_SMUL:
+    case VNOP_OVF_UMUL:
     case VNOP_SDIV:
     case VNOP_SREM:
     case VNOP_UDIV:
@@ -2418,6 +2423,14 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
             // the arg to I_IMPL for the result to match the OR type. We should probably just insert
             // a BITCAST node into the IR. Also, this might happen with ADD/SUB as well.
             return varActualType(TypeOfVN(vn0)) == type ? vn0 : VNForBitCast(vn0, type);
+        }
+        break;
+
+    case GT_SREM:
+    case GT_UREM:
+        if (IsOneConst(vn1))
+        {
+            return VNZeroForType(type);
         }
         break;
 
