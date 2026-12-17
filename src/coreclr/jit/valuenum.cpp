@@ -855,7 +855,7 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
             }
         }
 #endif
-        else if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        else if (ValueNum vn = EvalFuncForConstantArg1(type, func, arg0, arg1); vn != NoVN)
         {
             assert(varActualType(TypeOfVN(vn)) == varActualType(type));
             return vn;
@@ -863,7 +863,7 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
     }
     else if (IsConst(arg0))
     {
-        if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        if (ValueNum vn = EvalFuncForConstantArg0(type, func, arg0, arg1); vn != NoVN)
         {
             assert(varActualType(TypeOfVN(vn)) == varActualType(type));
             return vn;
@@ -887,7 +887,7 @@ ValueNum ValueNumStore::VNForFunc(var_types type, VNFunc func, ValueNum arg0, Va
     }
     else if (arg0 == arg1)
     {
-        if (ValueNum vn = EvalUsingMathIdentity(type, func, arg0, arg1); vn != NoVN)
+        if (ValueNum vn = EvalFuncForEqualArgs(type, func, arg0); vn != NoVN)
         {
             assert(varActualType(TypeOfVN(vn)) == varActualType(type));
             return vn;
@@ -2181,8 +2181,10 @@ ValueNum ValueNumStore::EvalFloatFunc(var_types resultType, VNFunc func, var_typ
     }
 }
 
-ValueNum ValueNumStore::EvalUsingMathIdentity(var_types type, VNFunc func, ValueNum arg0VN, ValueNum arg1VN)
+ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, ValueNum vn0, ValueNum vn1)
 {
+    assert(IsConst(vn0) && !IsConst(vn1));
+
     if (type == TYP_BYREF) // We don't want/need to optimize a zero byref
     {
         return NoVN;
@@ -2190,171 +2192,65 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types type, VNFunc func, Value
 
     switch (func)
     {
-        ValueNum zeroVN;
-        ValueNum oneVN;
-        int64_t  value;
-
-    case VNOP_ADD:
-        zeroVN = VNZeroForType(type);
-
-        if (arg0VN == zeroVN)
-        {
-            return arg1VN;
-        }
-
-        if (arg1VN == zeroVN)
-        {
-            return arg0VN;
-        }
-        break;
-
-    case VNOP_SUB:
-        zeroVN = VNZeroForType(type);
-
-        if (arg1VN == zeroVN)
-        {
-            return arg0VN;
-        }
-
-        if (arg0VN == arg1VN)
-        {
-            return zeroVN;
-        }
-        break;
-
     case VNOP_MUL:
-        zeroVN = VNZeroForType(type);
-
-        if (arg0VN == zeroVN)
+        if (vn0 == VNOneForType(type))
         {
-            return zeroVN;
+            return vn1;
         }
-
-        if (arg1VN == zeroVN)
-        {
-            return zeroVN;
-        }
-
-        oneVN = VNOneForType(type);
-
-        if (arg0VN == oneVN)
-        {
-            return arg1VN;
-        }
-
-        if (arg1VN == oneVN)
-        {
-            return arg0VN;
-        }
-        break;
-
-    case VNOP_SDIV:
-    case VNOP_UDIV:
-        if (arg1VN == VNOneForType(type))
-        {
-            return arg0VN;
-        }
-        break;
-
-    case VNOP_OR:
-    case VNOP_XOR:
-        zeroVN = VNZeroForType(type);
-
-        if (arg0VN == zeroVN)
-        {
-            // TODO-MIKE-Cleanup: We get OR(I_IMPL, REF) from phOptimizeBools, so we need to bitcast
-            // the arg to I_IMPL for the result to match the OR type. We should probably just insert
-            // a BITCAST node into the IR. Also, this might happen with ADD/SUB as well.
-            return varActualType(TypeOfVN(arg1VN)) == type ? arg1VN : VNForBitCast(arg1VN, type);
-        }
-
-        if (arg1VN == zeroVN)
-        {
-            return varActualType(TypeOfVN(arg0VN)) == type ? arg0VN : VNForBitCast(arg0VN, type);
-        }
-        break;
-
+        [[fallthrough]];
     case VNOP_AND:
-        zeroVN = VNZeroForType(type);
-
-        if (arg0VN == zeroVN)
-        {
-            return zeroVN;
-        }
-
-        if (arg1VN == zeroVN)
-        {
-            return zeroVN;
-        }
-        break;
-
     case VNOP_LSH:
     case VNOP_RSH:
     case VNOP_RSZ:
     case VNOP_ROL:
     case VNOP_ROR:
-        zeroVN = VNZeroForType(type);
-
-        if (arg1VN == zeroVN)
+        if (vn0 == VNZeroForType(type))
         {
-            return arg0VN;
+            return vn0;
         }
+        break;
 
-        if (arg0VN == zeroVN)
+    case VNOP_ADD:
+        if (vn0 == VNZeroForType(type))
         {
-            return zeroVN;
+            return vn1;
+        }
+        break;
+
+    case VNOP_OR:
+    case VNOP_XOR:
+        if (vn0 == VNZeroForType(type))
+        {
+            // TODO-MIKE-Cleanup: We get OR(I_IMPL, REF) from phOptimizeBools, so we need to bitcast
+            // the arg to I_IMPL for the result to match the OR type. We should probably just insert
+            // a BITCAST node into the IR. Also, this might happen with ADD as well.
+            return varActualType(TypeOfVN(vn1)) == type ? vn1 : VNForBitCast(vn1, type);
         }
         break;
 
     case VNF_COND_EQ:
-        if (((arg0VN == NullVN) && IsKnownNonNull(arg1VN)) || ((arg1VN == NullVN) && IsKnownNonNull(arg0VN)))
+        if ((vn0 == NullVN) && IsKnownNonNull(vn1))
         {
             return VNZeroForType(type);
         }
-        FALLTHROUGH;
-    case VNF_COND_SGE:
-    case VNF_COND_SLE:
-        if (arg0VN == arg1VN)
+        break;
+
+    case VNF_COND_UGT:
+        if (int64_t value; IsConstInt(vn0, &value) && (value == 0))
         {
-            return VNOneForType(type);
+            return VNZeroForType(type);
         }
         break;
 
     case VNF_COND_NE:
-        if (((arg0VN == NullVN) && IsKnownNonNull(arg1VN)) || ((arg1VN == NullVN) && IsKnownNonNull(arg0VN)))
+        if ((vn0 == NullVN) && IsKnownNonNull(vn1))
         {
             return VNOneForType(type);
         }
-
-        if (arg0VN == arg1VN)
-        {
-            return VNZeroForType(type);
-        }
         break;
 
-    case VNF_COND_SGT:
-    case VNF_COND_SLT:
-        if (arg0VN == arg1VN)
-        {
-            return VNZeroForType(type);
-        }
-        break;
-
-    case VNF_COND_ULT:
-        std::swap(arg0VN, arg1VN);
-        FALLTHROUGH;
-    case VNF_COND_UGT:
-        if ((arg0VN == arg1VN) || (IsConstInt(arg0VN, &value) && (value == 0)))
-        {
-            return VNZeroForType(type);
-        }
-        break;
-
-    case VNF_COND_UGE:
-        std::swap(arg0VN, arg1VN);
-        FALLTHROUGH;
     case VNF_COND_ULE:
-        if ((arg0VN == arg1VN) || (IsConstInt(arg0VN, &value) && (value == 0)))
+        if (int64_t value; IsConstInt(vn0, &value) && (value == 0))
         {
             return VNOneForType(type);
         }
@@ -2365,6 +2261,123 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types type, VNFunc func, Value
     }
 
     return NoVN;
+}
+
+ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, ValueNum vn0, ValueNum vn1)
+{
+    assert(!IsConst(vn0) && IsConst(vn1));
+
+    if (type == TYP_BYREF) // We don't want/need to optimize a zero byref
+    {
+        return NoVN;
+    }
+
+    switch (func)
+    {
+    case VNOP_AND:
+        if (vn1 == VNZeroForType(type))
+        {
+            return vn1;
+        }
+        break;
+
+    case VNOP_ADD:
+    case VNOP_SUB:
+    case VNOP_LSH:
+    case VNOP_RSH:
+    case VNOP_RSZ:
+    case VNOP_ROL:
+    case VNOP_ROR:
+        if (vn1 == VNZeroForType(type))
+        {
+            return vn0;
+        }
+        break;
+
+    case VNOP_OR:
+    case VNOP_XOR:
+        if (vn1 == VNZeroForType(type))
+        {
+            // TODO-MIKE-Cleanup: We get OR(I_IMPL, REF) from phOptimizeBools, so we need to bitcast
+            // the arg to I_IMPL for the result to match the OR type. We should probably just insert
+            // a BITCAST node into the IR. Also, this might happen with ADD/SUB as well.
+            return varActualType(TypeOfVN(vn0)) == type ? vn0 : VNForBitCast(vn0, type);
+        }
+        break;
+
+    case VNOP_MUL:
+        if (vn1 == VNZeroForType(type))
+        {
+            return vn1;
+        }
+        [[fallthrough]];
+    case VNOP_SDIV:
+    case VNOP_UDIV:
+        if (vn1 == VNOneForType(type))
+        {
+            return vn0;
+        }
+        break;
+
+    case VNF_COND_EQ:
+        if ((vn1 == NullVN) && IsKnownNonNull(vn0))
+        {
+            return VNZeroForType(type);
+        }
+        break;
+
+    case VNF_COND_ULT:
+        if (int64_t value; IsConstInt(vn1, &value) && (value == 0))
+        {
+            return VNZeroForType(type);
+        }
+        break;
+
+    case VNF_COND_NE:
+        if ((vn1 == NullVN) && IsKnownNonNull(vn0))
+        {
+            return VNOneForType(type);
+        }
+        break;
+
+    case VNF_COND_UGE:
+        if (int64_t value; IsConstInt(vn1, &value) && (value == 0))
+        {
+            return VNOneForType(type);
+        }
+        break;
+
+    default:
+        break;
+    }
+
+    return NoVN;
+}
+
+ValueNum ValueNumStore::EvalFuncForEqualArgs(var_types type, VNFunc func, ValueNum vn)
+{
+    switch (func)
+    {
+    case VNOP_AND:
+    case VNOP_OR:
+        return vn;
+    case VNOP_SUB:
+    case VNOP_XOR:
+    case VNF_COND_NE:
+    case VNF_COND_SGT:
+    case VNF_COND_SLT:
+    case VNF_COND_ULT:
+    case VNF_COND_UGT:
+        return VNZeroForType(type);
+    case VNF_COND_EQ:
+    case VNF_COND_SGE:
+    case VNF_COND_SLE:
+    case VNF_COND_UGE:
+    case VNF_COND_ULE:
+        return VNOneForType(type);
+    default:
+        return NoVN;
+    }
 }
 
 //------------------------------------------------------------------------

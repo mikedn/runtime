@@ -751,15 +751,12 @@ public:
     }
 
 private:
-    // Assumes that all the ValueNum arguments of each of these functions have been shown to represent constants.
-    // Assumes that "vnf" is a operator of the appropriate arity (unary for the first, binary for the second).
-    // Assume that "CanEvalForConstantArgs(vnf)" is true.
-    // Returns the result of evaluating the function with those constant arguments.
-    ValueNum EvalFuncForConstantArgs(var_types type, VNFunc vnf, ValueNum vn0, var_types argType);
-    ValueNum EvalFuncForConstantArgs(var_types type, VNFunc vnf, ValueNum vn0, ValueNum vn1);
-    ValueNum EvalFloatFunc(var_types resultType, VNFunc vnf, var_types type, ValueNum vn0, ValueNum vn1);
-
-    ValueNum EvalUsingMathIdentity(var_types type, VNFunc vnf, ValueNum vn0, ValueNum vn1);
+    ValueNum EvalFuncForConstantArgs(var_types type, VNFunc func, ValueNum vn0, var_types argType);
+    ValueNum EvalFuncForConstantArgs(var_types type, VNFunc func, ValueNum vn0, ValueNum vn1);
+    ValueNum EvalFloatFunc(var_types resultType, VNFunc func, var_types type, ValueNum vn0, ValueNum vn1);
+    ValueNum EvalFuncForConstantArg0(var_types type, VNFunc func, ValueNum vn0, ValueNum vn1);
+    ValueNum EvalFuncForConstantArg1(var_types type, VNFunc func, ValueNum vn0, ValueNum vn1);
+    ValueNum EvalFuncForEqualArgs(var_types type, VNFunc func, ValueNum vn);
 
     template <ChunkKind Kind>
     inline ValueNum VnForConst(typename KindConv<Kind>::Type      value,
