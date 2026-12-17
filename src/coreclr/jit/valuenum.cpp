@@ -2226,6 +2226,8 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
     switch (func)
     {
     case VNOP_MUL:
+    case VNOP_OVF_SMUL:
+    case VNOP_OVF_UMUL:
         if (vn0 == VNOneForType(type))
         {
             return vn1;
@@ -2244,6 +2246,8 @@ ValueNum ValueNumStore::EvalFuncForConstantArg0(var_types type, VNFunc func, Val
         break;
 
     case VNOP_ADD:
+    case VNOP_OVF_SADD:
+    case VNOP_OVF_UADD:
         if (vn0 == VNZeroForType(type))
         {
             return vn1;
@@ -2353,7 +2357,11 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
         break;
 
     case VNOP_ADD:
+    case VNOP_OVF_SADD:
+    case VNOP_OVF_UADD:
     case VNOP_SUB:
+    case VNOP_OVF_SSUB:
+    case VNOP_OVF_USUB:
     case VNOP_LSH:
     case VNOP_RSH:
     case VNOP_RSZ:
@@ -2377,6 +2385,8 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
         break;
 
     case VNOP_MUL:
+    case VNOP_OVF_SMUL:
+    case VNOP_OVF_UMUL:
         if (vn1 == VNZeroForType(type))
         {
             return vn1;
@@ -2479,6 +2489,8 @@ ValueNum ValueNumStore::EvalFuncForEqualArgs(var_types type, VNFunc func, ValueN
     case VNOP_OR:
         return vn;
     case VNOP_SUB:
+    case VNOP_OVF_SSUB:
+    case VNOP_OVF_USUB:
     case VNOP_XOR:
     case VNF_COND_NE:
     case VNF_COND_SGT:
