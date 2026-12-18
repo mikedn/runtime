@@ -311,7 +311,8 @@ void LinearScan::BuildIndir(GenTreeIndir* indir)
         if (GenTreeAddrMode* lea = addr->IsAddrMode())
         {
             if (((lea->GetIndex() != nullptr) && (lea->GetOffset() != 0)) ||
-                !Arm64Imm::IsLdStImm(lea->GetOffset(), emitTypeSize(indir->GetType())))
+                !Arm64Imm::IsLdStImm(lea->GetOffset(),
+                                     indir->OperIs(GT_NULLCHECK) ? EA_4BYTE : emitTypeSize(indir->GetType())))
             {
                 BuildInternalIntDef(indir);
             }

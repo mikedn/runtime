@@ -329,11 +329,11 @@ void LinearScan::BuildNode(GenTree* tree)
         break;
 
     case GT_NULLCHECK:
-        BuildUse(tree->AsNullCheck()->GetAddr());
+        BuildAddrUses(tree->AsNullCheck()->GetAddr());
         break;
 
     case GT_IND_LOAD:
-        BuildLoadInd(tree->AsIndLoad());
+        BuildIndLoad(tree->AsIndLoad());
         break;
 
     case GT_CATCH_ARG:
@@ -1773,9 +1773,9 @@ void LinearScan::BuildConv(GenTreeUnOp* conv)
     BuildDef(conv);
 }
 
-void LinearScan::BuildLoadInd(GenTreeIndir* load)
+void LinearScan::BuildIndLoad(GenTreeIndLoad* load)
 {
-    assert(load->OperIs(GT_IND_LOAD) && !load->TypeIs(TYP_STRUCT));
+    assert(!load->TypeIs(TYP_STRUCT));
 
 #ifdef FEATURE_SIMD
     if (load->TypeIs(TYP_SIMD12) && !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
@@ -1792,9 +1792,9 @@ void LinearScan::BuildLoadInd(GenTreeIndir* load)
     BuildDef(load);
 }
 
-void LinearScan::BuildIndStore(GenTreeIndir* store)
+void LinearScan::BuildIndStore(GenTreeIndStore* store)
 {
-    assert(store->OperIs(GT_IND_STORE) && !store->TypeIs(TYP_STRUCT));
+    assert(!store->TypeIs(TYP_STRUCT));
 
     GenTree* value = store->GetValue();
 

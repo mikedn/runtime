@@ -4800,44 +4800,48 @@ void Lowering::LowerIndir(GenTreeIndir* ind)
 
 void Lowering::TransformUnusedIndirection(GenTreeIndir* ind)
 {
-    // A nullcheck is essentially the same as an indirection with no use.
-    // The difference lies in whether a target register must be allocated.
-    // On XARCH we can generate a compare with no target register as long as the address
-    // is not contained.
-    // On ARM64 we can generate a load to REG_ZR in all cases.
-    // However, on ARM we must always generate a load to a register.
-    // In the case where we require a target register, it is better to use IND_LOAD, since
-    // NULLCHECK is a non-value node and would therefore require an internal register to
-    // use as the target. That is non-optimal because it will be modeled as conflicting
-    // with the source register(s).
-    // So, to summarize:
-    // - On ARM64, always use NULLCHECK for a dead indirection.
-    // - On ARM, always use IND_LOAD.
-    // - On XARCH, use IND_LOAD if we have a contained address, and NULLCHECK otherwise.
-    // In all cases, change the type to TYP_INT.
-
     assert(ind->OperIs(GT_NULLCHECK, GT_IND_LOAD, GT_IND_LOAD_BLK, GT_IND_LOAD_OBJ));
 
-    ind->SetType(TYP_INT);
-
-#ifdef TARGET_ARM64
-    bool useNullCheck = true;
-#elif TARGET_ARM
-    bool useNullCheck = false;
-#else
-    bool useNullCheck = !ind->GetAddr()->isContained();
-#endif
-
-    if (useNullCheck && !ind->OperIs(GT_NULLCHECK))
-    {
-        ind->ChangeOper(GT_NULLCHECK);
-        ind->ClearUnusedValue();
-    }
-    else if (!useNullCheck && !ind->OperIs(GT_IND_LOAD))
+#ifdef TARGET_ARM
+    if (!ind->OperIs(GT_IND_LOAD))
     {
         ind->ChangeOper(GT_IND_LOAD);
+        ind->SetType(TYP_INT);
         ind->SetUnusedValue();
     }
+#else
+    if (!ind->OperIs(GT_NULLCHECK))
+    {
+        ind->ChangeOper(GT_NULLCHECK);
+        ind->SetType(TYP_VOID);
+        ind->ClearUnusedValue();
+    }
+#endif
+
+    GenTree* addr = ind->GetAddr();
+
+    if (GenTreeAddrMode* am = addr->IsAddrMode())
+    {
+        if (GenTree* base = am->GetBase(); (base != nullptr) && base->TypeIs(TYP_REF))
+        {
+            if (GenTree* index = am->GetIndex())
+            {
+                index->SetUnusedValue();
+                am->SetIndex(nullptr);
+            }
+
+            am->SetOffset(0);
+        }
+
+        return;
+    }
+
+#ifdef TARGET_XARCH
+    if (addr->isContained())
+    {
+        addr->ClearContained();
+    }
+#endif
 }
 
 void Lowering::LowerIndStore(GenTreeIndStore* store)

@@ -3210,12 +3210,6 @@ void CodeGen::GenRegUse(GenTreeRegUse* node)
     DefReg(node);
 }
 
-void CodeGen::GenNullCheck(GenTreeNullCheck* node)
-{
-    RegNum reg = UseReg(node->GetAddr());
-    GetEmitter()->Ins_AR_R(INS_cmp, EA_4BYTE, reg, reg, 0);
-}
-
 instruction CodeGen::ins_FloatCompare(var_types type)
 {
     return type == TYP_FLOAT ? INS_ucomiss : INS_ucomisd;
@@ -3768,6 +3762,24 @@ void CodeGen::GenIndexAddr(GenTreeIndexAddr* node)
     liveness.RemoveGCRegs(genRegMask(baseReg));
 
     DefReg(node);
+}
+
+void CodeGen::GenNullCheck(GenTreeNullCheck* load)
+{
+    GenTree* addr = load->GetAddr();
+    RegNum   reg;
+
+    if (addr->isContained())
+    {
+        UseAddrRegs(addr);
+        reg = addr->AsAddrMode()->GetBase()->GetRegNum();
+    }
+    else
+    {
+        reg = UseReg(addr);
+    }
+
+    GetEmitter()->Ins_A_R(INS_cmp, EA_4BYTE, addr, reg);
 }
 
 void CodeGen::GenIndLoad(GenTreeIndLoad* load)

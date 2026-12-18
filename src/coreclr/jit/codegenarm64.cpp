@@ -8728,19 +8728,19 @@ void CodeGen::inst_AM_R(instruction ins, emitAttr attr, RegNum reg, const GenAdd
     }
 }
 
-void CodeGen::emitInsLoad(instruction ins, emitAttr attr, regNumber dataReg, GenTreeIndir* load)
+void CodeGen::emitInsLoad(instruction ins, emitAttr attr, RegNum valueReg, GenTreeIndir* load)
 {
     assert(load->OperIs(GT_IND_LOAD, GT_NULLCHECK));
 
-    emitInsIndir(ins, attr, dataReg, load);
+    emitInsIndir(ins, attr, valueReg, load);
 }
 
-void CodeGen::emitInsStore(instruction ins, emitAttr attr, regNumber dataReg, GenTreeIndStore* store)
+void CodeGen::emitInsStore(instruction ins, emitAttr attr, RegNum valueReg, GenTreeIndStore* store)
 {
-    emitInsIndir(ins, attr, dataReg, store);
+    emitInsIndir(ins, attr, valueReg, store);
 }
 
-void CodeGen::emitInsIndir(instruction ins, emitAttr attr, regNumber valueReg, GenTreeIndir* indir)
+void CodeGen::emitInsIndir(instruction ins, emitAttr attr, RegNum valueReg, GenTreeIndir* indir)
 {
     Emitter& emit = *GetEmitter();
     GenTree* addr = indir->GetAddr();
@@ -8774,7 +8774,7 @@ void CodeGen::emitInsIndir(instruction ins, emitAttr attr, regNumber valueReg, G
 
     if (index == nullptr)
     {
-        if (Arm64Imm::IsLdStImm(offset, emitTypeSize(indir->GetType())))
+        if (Arm64Imm::IsLdStImm(offset, indir->OperIs(GT_NULLCHECK) ? EA_4BYTE : emitTypeSize(indir->GetType())))
         {
             emit.emitIns_R_R_I(ins, attr, valueReg, base->GetRegNum(), offset);
         }
@@ -8838,7 +8838,7 @@ void CodeGen::emitInsIndir(instruction ins, emitAttr attr, regNumber valueReg, G
     emit.emitIns_R_R_I(ins, attr, valueReg, tmpReg, offset);
 }
 
-void CodeGen::PrologPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroed)
+void CodeGen::PrologPushCalleeSavedRegisters(RegNum initReg, bool* pInitRegZeroed)
 {
     assert(generatingProlog);
 

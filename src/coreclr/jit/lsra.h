@@ -1267,8 +1267,8 @@ private:
     void BuildGCWriteBarrier(GenTreeIndStore* store);
     void BuildBitCast(GenTreeUnOp* bitcast);
 #ifdef TARGET_XARCH
-    void BuildLoadInd(GenTreeIndir* load);
-    void BuildIndStore(GenTreeIndir* store);
+    void BuildIndLoad(GenTreeIndLoad* load);
+    void BuildIndStore(GenTreeIndStore* store);
     void BuildShiftRotate(GenTreeOp* node);
     void BuildDivMod(GenTreeOp* node);
     void BuildMul(GenTreeOp* mul);
