@@ -8,67 +8,67 @@
 #include "lsra.h"
 #include "jitgcinfo.h"
 
-void LinearScan::BuildNode(GenTree* tree)
+void LinearScan::BuildNode(GenTree* node)
 {
-    assert(!tree->isContained());
+    assert(!node->isContained());
 
-    switch (tree->GetOper())
+    switch (node->GetOper())
     {
     case GT_LCL_LOAD:
     case GT_LCL_LOAD_FLD:
-        assert(!tree->AsLclRef()->GetLcl()->IsRegCandidate());
-        BuildDef(tree);
+        assert(!node->AsLclRef()->GetLcl()->IsRegCandidate());
+        BuildDef(node);
         break;
 
     case GT_LCL_STORE:
-        BuildLclStore(tree->AsLclStore());
+        BuildLclStore(node->AsLclStore());
         break;
 
     case GT_LCL_STORE_FLD:
-        BuildLclStoreFld(tree->AsLclStoreFld());
+        BuildLclStoreFld(node->AsLclStoreFld());
         break;
 
     case GT_PROF_HOOK:
-        BuildKills(tree, GetKillSetForProfilerHook());
+        BuildKills(node, GetKillSetForProfilerHook());
         break;
 
     case GT_START_PREEMPTGC:
-        BuildKills(tree, RBM_NONE);
+        BuildKills(node, RBM_NONE);
         break;
 
     case GT_CNS_DBL:
-        if (!Arm64Imm::IsFMovImm(tree->AsDblCon()->GetValue()))
+        if (!Arm64Imm::IsFMovImm(node->AsDblCon()->GetValue()))
         {
             // Reserve register to load constant from memory (IF_LARGELDC)
-            BuildInternalIntDef(tree);
+            BuildInternalIntDef(node);
             BuildInternalUses();
         }
         FALLTHROUGH;
     case GT_CNS_INT:
-        BuildDef(tree)->getInterval()->isConstant = true;
+        BuildDef(node)->getInterval()->isConstant = true;
         break;
 
     case GT_RETURN:
-        BuildReturn(tree->AsUnOp());
-        BuildKills(tree, GetKillSetForReturn());
+        BuildReturn(node->AsUnOp());
+        BuildKills(node, GetKillSetForReturn());
         break;
 
     case GT_RETFILT:
-        if (!tree->TypeIs(TYP_VOID))
+        if (!node->TypeIs(TYP_VOID))
         {
-            assert(tree->TypeIs(TYP_INT));
-            BuildUse(tree->AsUnOp()->GetOp(0), RBM_INTRET);
+            assert(node->TypeIs(TYP_INT));
+            BuildUse(node->AsUnOp()->GetOp(0), RBM_INTRET);
         }
         break;
 
     case GT_KEEPALIVE:
-        BuildKeepAlive(tree->AsUnOp());
+        BuildKeepAlive(node->AsUnOp());
         break;
 
     case GT_SWITCH_TABLE:
-        BuildInternalIntDef(tree);
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
+        BuildInternalIntDef(node);
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
         BuildInternalUses();
         break;
 
@@ -80,9 +80,9 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_UMULH:
     case GT_SDIV:
     case GT_UDIV:
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
-        BuildDef(tree);
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
+        BuildDef(node);
         break;
 
     case GT_ADD:
@@ -98,11 +98,11 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_RSH:
     case GT_RSZ:
     case GT_ROR:
-        BuildUse(tree->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(0));
 
-        if (!tree->AsOp()->GetOp(1)->isContained())
+        if (!node->AsOp()->GetOp(1)->isContained())
         {
-            BuildUse(tree->AsOp()->GetOp(1));
+            BuildUse(node->AsOp()->GetOp(1));
         }
         FALLTHROUGH;
     case GT_JMPTABLE:
@@ -111,7 +111,7 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_REG_USE:
     case GT_LABEL:
     case GT_SETCC:
-        BuildDef(tree);
+        BuildDef(node);
         FALLTHROUGH;
     case GT_NOP:
     case GT_NO_OP:
@@ -125,61 +125,61 @@ void LinearScan::BuildNode(GenTree* tree)
         break;
 
     case GT_JCMP:
-        BuildUse(tree->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(0));
         break;
 
     case GT_RETURNTRAP:
-        BuildUse(tree->AsUnOp()->GetOp(0));
-        BuildKills(tree, Compiler::compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC));
+        BuildUse(node->AsUnOp()->GetOp(0));
+        BuildKills(node, Compiler::compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC));
         break;
 
     case GT_OVF_SMUL:
     case GT_OVF_UMUL:
-        BuildInternalIntDef(tree);
+        BuildInternalIntDef(node);
         setInternalRegsDelayFree = true;
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
         BuildInternalUses();
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_MUL:
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
-        BuildDef(tree);
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
+        BuildDef(node);
         break;
 
     case GT_HWINTRINSIC:
-        BuildHWIntrinsic(tree->AsHWIntrinsic());
+        BuildHWIntrinsic(node->AsHWIntrinsic());
         break;
 
     case GT_OVF_TRUNC:
     case GT_OVF_STRUNC:
     case GT_OVF_UTRUNC:
-        BuildOvfTruncate(tree->AsUnOp());
+        BuildOvfTruncate(node->AsUnOp());
         break;
 
     case GT_OVF_U:
-        BuildOvfUnsigned(tree->AsUnOp());
+        BuildOvfUnsigned(node->AsUnOp());
         break;
 
     case GT_OVF_SCONV:
     case GT_OVF_UCONV:
-        BuildOvfConv(tree->AsUnOp());
+        BuildOvfConv(node->AsUnOp());
         break;
 
     case GT_SXT:
     case GT_UXT:
-        BuildIntExtend(tree->AsUnOp());
+        BuildIntExtend(node->AsUnOp());
         break;
 
     case GT_BITCAST:
     case GT_CONV:
-        if (!tree->AsUnOp()->GetOp(0)->isContained())
+        if (!node->AsUnOp()->GetOp(0)->isContained())
         {
-            BuildUse(tree->AsUnOp()->GetOp(0));
+            BuildUse(node->AsUnOp()->GetOp(0));
         }
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_NEG:
@@ -188,8 +188,8 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_BSWAP16:
     case GT_INC_SATURATE:
     case GT_TRUNC:
-        BuildUse(tree->AsUnOp()->GetOp(0));
-        BuildDef(tree);
+        BuildUse(node->AsUnOp()->GetOp(0));
+        BuildDef(node);
         break;
 
     case GT_EQ:
@@ -200,18 +200,18 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_GT:
     case GT_TEST_EQ:
     case GT_TEST_NE:
-        BuildCmp(tree->AsOp());
+        BuildCmp(node->AsOp());
         break;
 
     case GT_CKFINITE:
-        BuildInternalIntDef(tree);
-        BuildUse(tree->AsUnOp()->GetOp(0));
-        BuildDef(tree);
+        BuildInternalIntDef(node);
+        BuildUse(node->AsUnOp()->GetOp(0));
+        BuildDef(node);
         BuildInternalUses();
         break;
 
     case GT_CMPXCHG:
-        BuildCmpXchg(tree->AsCmpXchg());
+        BuildCmpXchg(node->AsCmpXchg());
         break;
 
     case GT_LOCKADD:
@@ -219,51 +219,51 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_XAND:
     case GT_XADD:
     case GT_XCHG:
-        BuildInterlocked(tree->AsOp());
+        BuildInterlocked(node->AsOp());
         break;
 
     case GT_ARG_STORE:
-        BuildArgStore(tree->AsArgStore());
+        BuildArgStore(node->AsArgStore());
         break;
 
     case GT_PUTARG_REG:
-        BuildPutArgReg(tree->AsUnOp());
+        BuildPutArgReg(node->AsUnOp());
         break;
 
     case GT_CALL:
-        BuildCall(tree->AsCall());
+        BuildCall(node->AsCall());
         break;
 
     case GT_IND_STORE_BLK:
     case GT_IND_STORE_OBJ:
-        BuildStructStore(tree->AsBlk(), tree->AsBlk()->GetKind(), tree->AsBlk()->GetLayout());
+        BuildStructStore(node->AsBlk(), node->AsBlk()->GetKind(), node->AsBlk()->GetLayout());
         break;
 
     case GT_COPY_BLK:
     case GT_INIT_BLK:
-        BuildStoreDynBlk(tree->AsDynBlk());
+        BuildStoreDynBlk(node->AsDynBlk());
         break;
 
     case GT_LCLHEAP:
-        BuildLclHeap(tree->AsUnOp());
+        BuildLclHeap(node->AsUnOp());
         break;
 
     case GT_BOUNDS_CHECK:
-        BuildBoundsChk(tree->AsBoundsChk());
+        BuildBoundsChk(node->AsBoundsChk());
         break;
 
     case GT_LEA:
-        BuildAddrMode(tree->AsAddrMode());
+        BuildAddrMode(node->AsAddrMode());
         break;
 
     case GT_IND_STORE:
-        if (GCInfo::GetWriteBarrierForm(tree->AsIndStore()) != GCInfo::WBF_NoBarrier)
+        if (GCInfo::GetWriteBarrierForm(node->AsIndStore()) != GCInfo::WBF_NoBarrier)
         {
-            BuildGCWriteBarrier(tree->AsIndStore());
+            BuildGCWriteBarrier(node->AsIndStore());
         }
         else
         {
-            GenTreeIndStore* store = tree->AsIndStore();
+            GenTreeIndStore* store = node->AsIndStore();
 
             BuildIndir(store);
 
@@ -276,23 +276,23 @@ void LinearScan::BuildNode(GenTree* tree)
 
     case GT_NULLCHECK:
     case GT_IND_LOAD:
-        BuildIndir(tree->AsIndir());
+        BuildIndir(node->AsIndir());
         break;
 
     case GT_CATCH_ARG:
-        BuildDef(tree, RBM_EXCEPTION_OBJECT);
+        BuildDef(node, RBM_EXCEPTION_OBJECT);
         break;
 
     case GT_INDEX_ADDR:
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
-        BuildInternalIntDef(tree);
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
+        BuildInternalIntDef(node);
         BuildInternalUses();
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_INSTR:
-        BuildInstr(tree->AsInstr());
+        BuildInstr(node->AsInstr());
         break;
 
     default:
@@ -521,7 +521,7 @@ void LinearScan::BuildInterlocked(GenTreeOp* interlocked)
     }
 }
 
-void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
+void LinearScan::BuildLclHeap(GenTreeUnOp* lclheap)
 {
     // Size                   Init Memory  # temp regs
     // 0                      don't care   0
@@ -531,7 +531,7 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
     // variable               Yes          0
     // variable               No           2
 
-    GenTree* size         = tree->GetOp(0);
+    GenTree* size         = lclheap->GetOp(0);
     unsigned tempRegCount = 0;
 
     if (!size->IsIntCon())
@@ -560,7 +560,7 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
 
     for (unsigned i = 0; i < tempRegCount; i++)
     {
-        BuildInternalIntDef(tree);
+        BuildInternalIntDef(lclheap);
     }
 
     if (!size->isContained())
@@ -569,7 +569,7 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
     }
 
     BuildInternalUses();
-    BuildDef(tree);
+    BuildDef(lclheap);
 }
 
 void LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* node)

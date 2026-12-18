@@ -1292,6 +1292,7 @@ private:
 
     bool SupportsPassThroughPutArgReg();
 #ifdef WINDOWS_AMD64_ABI
+    bool HandleFloatVarArgs(GenTreeCall* call);
     bool HandleFloatVarArgs(GenTreeCall* call, GenTree* argNode);
 #endif
 #ifdef TARGET_XARCH

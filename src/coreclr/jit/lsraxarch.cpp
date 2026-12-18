@@ -8,80 +8,80 @@
 #include "lsra.h"
 #include "jitgcinfo.h"
 
-void LinearScan::BuildNode(GenTree* tree)
+void LinearScan::BuildNode(GenTree* node)
 {
-    assert(!tree->isContained());
+    assert(!node->isContained());
 
-    switch (tree->GetOper())
+    switch (node->GetOper())
     {
     case GT_LCL_LOAD:
     case GT_LCL_LOAD_FLD:
-        assert(!tree->AsLclRef()->GetLcl()->IsRegCandidate());
+        assert(!node->AsLclRef()->GetLcl()->IsRegCandidate());
 
 #ifdef FEATURE_SIMD
-        if (tree->TypeIs(TYP_SIMD12) && !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
+        if (node->TypeIs(TYP_SIMD12) && !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
         {
-            BuildInternalFloatDef(tree, allFloatRegs());
+            BuildInternalFloatDef(node, allFloatRegs());
             setInternalRegsDelayFree = true;
             BuildInternalUses();
         }
 #endif
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_LCL_STORE:
-        BuildLclStore(tree->AsLclStore());
+        BuildLclStore(node->AsLclStore());
         break;
 
     case GT_LCL_STORE_FLD:
-        BuildLclStoreFld(tree->AsLclStoreFld());
+        BuildLclStoreFld(node->AsLclStoreFld());
         break;
 
     case GT_START_PREEMPTGC:
-        BuildKills(tree, RBM_NONE);
+        BuildKills(node, RBM_NONE);
         break;
 
     case GT_PROF_HOOK:
-        BuildKills(tree, GetKillSetForProfilerHook());
+        BuildKills(node, GetKillSetForProfilerHook());
         break;
 
     case GT_CNS_INT:
     case GT_CNS_DBL:
-        assert(!tree->IsReuseRegVal());
-        BuildDef(tree)->getInterval()->isConstant = true;
+        assert(!node->IsReuseRegVal());
+        BuildDef(node)->getInterval()->isConstant = true;
         break;
 
     case GT_RETURN:
-        BuildReturn(tree->AsUnOp());
-        BuildKills(tree, GetKillSetForReturn());
+        BuildReturn(node->AsUnOp());
+        BuildKills(node, GetKillSetForReturn());
         break;
 
     case GT_RETFILT:
-        if (!tree->TypeIs(TYP_VOID))
+        if (!node->TypeIs(TYP_VOID))
         {
-            assert(tree->TypeIs(TYP_INT));
-            BuildUse(tree->AsUnOp()->GetOp(0), RBM_INTRET);
+            assert(node->TypeIs(TYP_INT));
+            BuildUse(node->AsUnOp()->GetOp(0), RBM_INTRET);
         }
         break;
 
     case GT_KEEPALIVE:
-        BuildKeepAlive(tree->AsUnOp());
+        BuildKeepAlive(node->AsUnOp());
         break;
 
     case GT_SETCC:
-        BuildDef(tree X86_ARG(allByteRegs()));
+        BuildDef(node X86_ARG(allByteRegs()));
         break;
 
     case GT_SWITCH_TABLE:
-        BuildInternalIntDef(tree);
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
+        BuildInternalIntDef(node);
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
         BuildInternalUses();
         break;
 
     case GT_BT:
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
         break;
 
     case GT_FTRUNC:
@@ -92,8 +92,8 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_FTOU:
     case GT_SXT:
     case GT_UXT:
-        BuildOperandUses(tree->AsUnOp()->GetOp(0));
-        BuildDef(tree);
+        BuildOperandUses(node->AsUnOp()->GetOp(0));
+        BuildDef(node);
         break;
 
     case GT_FADD:
@@ -102,9 +102,9 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_FDIV:
         if (compiler->codeGen->UseVexEncoding())
         {
-            BuildOperandUses(tree->AsOp()->GetOp(0));
-            BuildOperandUses(tree->AsOp()->GetOp(1));
-            BuildDef(tree);
+            BuildOperandUses(node->AsOp()->GetOp(0));
+            BuildOperandUses(node->AsOp()->GetOp(1));
+            BuildDef(node);
             break;
         }
         FALLTHROUGH;
@@ -127,14 +127,14 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_OVF_UADD:
     case GT_OVF_SSUB:
     case GT_OVF_USUB:
-        BuildRMWUses(tree->AsOp());
+        BuildRMWUses(node->AsOp());
         FALLTHROUGH;
     case GT_JMPTABLE:
     case GT_LCL_ADDR:
     case GT_CONST_ADDR:
     case GT_REG_USE:
     case GT_LABEL:
-        BuildDef(tree);
+        BuildDef(node);
         FALLTHROUGH;
     case GT_NOP:
     case GT_NO_OP:
@@ -151,35 +151,35 @@ void LinearScan::BuildNode(GenTree* tree)
         break;
 
     case GT_LOCKADD:
-        BuildUse(tree->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(0));
 
-        if (!tree->AsOp()->GetOp(1)->IsContainedIntCon())
+        if (!node->AsOp()->GetOp(1)->IsContainedIntCon())
         {
-            BuildUse(tree->AsOp()->GetOp(1));
+            BuildUse(node->AsOp()->GetOp(1));
         }
         break;
 
     case GT_RETURNTRAP:
         // TODO-MIKE-Review: This internal def occurs after the use.
         // Also, x86 doesn't need this register.
-        BuildInternalIntDef(tree);
-        assert(tree->AsUnOp()->GetOp(0)->isContained());
-        BuildAddrUses(tree->AsUnOp()->GetOp(0)->AsIndir()->GetAddr());
+        BuildInternalIntDef(node);
+        assert(node->AsUnOp()->GetOp(0)->isContained());
+        BuildAddrUses(node->AsUnOp()->GetOp(0)->AsIndir()->GetAddr());
         BuildInternalUses();
-        BuildKills(tree, Compiler::compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC));
+        BuildKills(node, Compiler::compHelperCallKillSet(CORINFO_HELP_STOP_FOR_GC));
         break;
 
     case GT_SREM:
     case GT_SDIV:
     case GT_UREM:
     case GT_UDIV:
-        BuildDivMod(tree->AsOp());
+        BuildDivMod(node->AsOp());
         break;
 
     case GT_MUL:
     case GT_OVF_SMUL:
     case GT_OVF_UMUL:
-        BuildMul(tree->AsOp());
+        BuildMul(node->AsOp());
         break;
 
     case GT_SMULH:
@@ -188,45 +188,45 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_SMULL:
     case GT_UMULL:
 #endif
-        BuildMulLong(tree->AsOp());
+        BuildMulLong(node->AsOp());
         break;
 
     case GT_INTRINSIC:
-        BuildIntrinsic(tree->AsIntrinsic());
+        BuildIntrinsic(node->AsIntrinsic());
         break;
 
 #ifdef FEATURE_HW_INTRINSICS
     case GT_HWINTRINSIC:
-        BuildHWIntrinsic(tree->AsHWIntrinsic());
+        BuildHWIntrinsic(node->AsHWIntrinsic());
         break;
 #endif
 
     case GT_OVF_TRUNC:
     case GT_OVF_STRUNC:
     case GT_OVF_UTRUNC:
-        BuildOvfTruncate(tree->AsUnOp());
+        BuildOvfTruncate(node->AsUnOp());
         break;
 
     case GT_OVF_U:
-        BuildOvfUnsigned(tree->AsUnOp());
+        BuildOvfUnsigned(node->AsUnOp());
         break;
 
     case GT_OVF_SCONV:
     case GT_OVF_UCONV:
-        BuildOvfConv(tree->AsUnOp());
+        BuildOvfConv(node->AsUnOp());
         break;
 
     case GT_CONV:
-        BuildConv(tree->AsUnOp());
+        BuildConv(node->AsUnOp());
         break;
 
     case GT_TRUNC:
-        BuildOperandUses(tree->AsUnOp()->GetOp(0));
-        BuildDef(tree);
+        BuildOperandUses(node->AsUnOp()->GetOp(0));
+        BuildDef(node);
         break;
 
     case GT_BITCAST:
-        BuildBitCast(tree->AsUnOp());
+        BuildBitCast(node->AsUnOp());
         break;
 
     case GT_FNEG:
@@ -235,8 +235,8 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_BSWAP:
     case GT_BSWAP16:
     case GT_INC_SATURATE:
-        BuildUse(tree->AsUnOp()->GetOp(0));
-        BuildDef(tree);
+        BuildUse(node->AsUnOp()->GetOp(0));
+        BuildDef(node);
         break;
 
     case GT_LSH:
@@ -248,7 +248,7 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_LSH_HI:
     case GT_RSH_LO:
 #endif
-        BuildShiftRotate(tree->AsOp());
+        BuildShiftRotate(node->AsOp());
         break;
 
     case GT_EQ:
@@ -260,84 +260,84 @@ void LinearScan::BuildNode(GenTree* tree)
     case GT_TEST_EQ:
     case GT_TEST_NE:
     case GT_CMP:
-        BuildCmp(tree->AsOp());
+        BuildCmp(node->AsOp());
         break;
 
     case GT_CKFINITE:
         // TODO-MIKE-Review: This internal def occurs after the use, though it
         // should not matter since it's an integer register and the use is float.
-        BuildInternalIntDef(tree);
-        BuildUse(tree->AsUnOp()->GetOp(0));
+        BuildInternalIntDef(node);
+        BuildUse(node->AsUnOp()->GetOp(0));
         BuildInternalUses();
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_CMPXCHG:
-        BuildCmpXchg(tree->AsCmpXchg());
+        BuildCmpXchg(node->AsCmpXchg());
         break;
 
     case GT_XORR:
     case GT_XAND:
     case GT_XADD:
     case GT_XCHG:
-        BuildInterlocked(tree->AsOp());
+        BuildInterlocked(node->AsOp());
         break;
 
     case GT_PUTARG_REG:
-        BuildPutArgReg(tree->AsUnOp());
+        BuildPutArgReg(node->AsUnOp());
         break;
 
     case GT_CALL:
-        BuildCall(tree->AsCall());
+        BuildCall(node->AsCall());
         break;
 
     case GT_ARG_STORE:
-        BuildArgStore(tree->AsArgStore());
+        BuildArgStore(node->AsArgStore());
         break;
 
     case GT_IND_STORE_BLK:
     case GT_IND_STORE_OBJ:
-        BuildStructStore(tree->AsBlk(), tree->AsBlk()->GetKind(), tree->AsBlk()->GetLayout());
+        BuildStructStore(node->AsBlk(), node->AsBlk()->GetKind(), node->AsBlk()->GetLayout());
         break;
 
     case GT_COPY_BLK:
     case GT_INIT_BLK:
-        BuildStoreDynBlk(tree->AsDynBlk());
+        BuildStoreDynBlk(node->AsDynBlk());
         break;
 
     case GT_LCLHEAP:
-        BuildLclHeap(tree->AsUnOp());
+        BuildLclHeap(node->AsUnOp());
         break;
 
     case GT_BOUNDS_CHECK:
-        BuildBoundsChk(tree->AsBoundsChk());
+        BuildBoundsChk(node->AsBoundsChk());
         break;
 
     case GT_LEA:
-        BuildAddrMode(tree->AsAddrMode());
+        BuildAddrMode(node->AsAddrMode());
         break;
 
     case GT_IND_STORE:
-        if (GCInfo::GetWriteBarrierForm(tree->AsIndStore()) != GCInfo::WBF_NoBarrier)
+        if (GCInfo::GetWriteBarrierForm(node->AsIndStore()) != GCInfo::WBF_NoBarrier)
         {
-            BuildGCWriteBarrier(tree->AsIndStore());
+            BuildGCWriteBarrier(node->AsIndStore());
         }
         else
         {
-            BuildIndStore(tree->AsIndStore());
+            BuildIndStore(node->AsIndStore());
         }
         break;
 
     case GT_NULLCHECK:
-        BuildAddrUses(tree->AsNullCheck()->GetAddr());
+        BuildAddrUses(node->AsNullCheck()->GetAddr());
         break;
 
     case GT_IND_LOAD:
-        BuildIndLoad(tree->AsIndLoad());
+        BuildIndLoad(node->AsIndLoad());
         break;
 
     case GT_CATCH_ARG:
-        BuildDef(tree, RBM_EXCEPTION_OBJECT);
+        BuildDef(node, RBM_EXCEPTION_OBJECT);
         break;
 
     case GT_INDEX_ADDR:
@@ -347,11 +347,11 @@ void LinearScan::BuildNode(GenTree* tree)
         //     length into a register to widen it to `native int`
         //   - if the index is `int` (or smaller) then we need to widen
         //     it to `long` to perform the address calculation
-        BuildInternalIntDef(tree);
+        BuildInternalIntDef(node);
 #else
-        assert(!tree->AsIndexAddr()->GetIndex()->TypeIs(TYP_LONG));
+        assert(!node->AsIndexAddr()->GetIndex()->TypeIs(TYP_LONG));
 
-        switch (tree->AsIndexAddr()->GetElemSize())
+        switch (node->AsIndexAddr()->GetElemSize())
         {
         case 1:
         case 2:
@@ -359,18 +359,18 @@ void LinearScan::BuildNode(GenTree* tree)
         case 8:
             break;
         default:
-            BuildInternalIntDef(tree);
+            BuildInternalIntDef(node);
             break;
         }
 #endif
-        BuildUse(tree->AsOp()->GetOp(0));
-        BuildUse(tree->AsOp()->GetOp(1));
+        BuildUse(node->AsOp()->GetOp(0));
+        BuildUse(node->AsOp()->GetOp(1));
         BuildInternalUses();
-        BuildDef(tree);
+        BuildDef(node);
         break;
 
     case GT_INSTR:
-        BuildInstr(tree->AsInstr());
+        BuildInstr(node->AsInstr());
         break;
 
     default:
@@ -692,31 +692,8 @@ void LinearScan::BuildShiftRotate(GenTreeOp* shift)
 void LinearScan::BuildCall(GenTreeCall* call)
 {
 #ifdef WINDOWS_AMD64_ABI
-    bool varargsHasFloatRegArgs = false;
-
-    if (call->IsVarargs())
-    {
-        // We will need an internal int reg for any float arguments to a varArgs call.
-        for (GenTreeUse& use : call->Uses())
-        {
-            GenTree* argNode = use.GetNode();
-
-            if (GenTreeFieldList* fieldList = argNode->IsFieldList())
-            {
-                for (GenTreeFieldList::Use& use : fieldList->Uses())
-                {
-                    varargsHasFloatRegArgs |= HandleFloatVarArgs(call, use.GetNode());
-                }
-
-                continue;
-            }
-
-            assert(argNode->OperIs(GT_PUTARG_REG));
-
-            varargsHasFloatRegArgs |= HandleFloatVarArgs(call, argNode);
-        }
-    }
-#endif // WINDOWS_AMD64_ABI
+    bool varargsHasFloatRegArgs = call->IsVarargs() && HandleFloatVarArgs(call);
+#endif
 
     for (GenTreeUse& use : call->Uses())
     {
@@ -731,10 +708,8 @@ void LinearScan::BuildCall(GenTreeCall* call)
 
     if (GenTree* addr = call->GetCallAddr())
     {
-        regMaskTP addrCandidates = RBM_NONE;
+        RegSet addrCandidates = RBM_NONE;
 
-        // In case of fast tail implemented as jmp, make sure that gtControlExpr is
-        // computed into a register.
         if (call->IsFastTailCall())
         {
             assert(!addr->isContained());
@@ -812,6 +787,34 @@ void LinearScan::BuildCall(GenTreeCall* call)
 }
 
 #ifdef WINDOWS_AMD64_ABI
+bool LinearScan::HandleFloatVarArgs(GenTreeCall* call)
+{
+    assert(call->IsVarargs());
+
+    bool varargsHasFloatRegArgs = false;
+
+    for (GenTreeUse& use : call->Uses())
+    {
+        GenTree* argNode = use.GetNode();
+
+        if (GenTreeFieldList* fieldList = argNode->IsFieldList())
+        {
+            for (GenTreeFieldList::Use& use : fieldList->Uses())
+            {
+                varargsHasFloatRegArgs |= HandleFloatVarArgs(call, use.GetNode());
+            }
+
+            continue;
+        }
+
+        assert(argNode->OperIs(GT_PUTARG_REG));
+
+        varargsHasFloatRegArgs |= HandleFloatVarArgs(call, argNode);
+    }
+
+    return varargsHasFloatRegArgs;
+}
+
 bool LinearScan::HandleFloatVarArgs(GenTreeCall* call, GenTree* argNode)
 {
     assert(call->IsVarargs());
@@ -829,6 +832,123 @@ bool LinearScan::HandleFloatVarArgs(GenTreeCall* call, GenTree* argNode)
     return true;
 }
 #endif
+
+void LinearScan::BuildConv(GenTreeUnOp* conv)
+{
+    assert(conv->OperIs(GT_CONV) && varTypeIsSmallInt(conv->GetType()));
+
+    GenTree* src = conv->GetOp(0);
+#ifdef TARGET_X86
+    assert(!src->TypeIs(TYP_LONG));
+#endif
+
+    if (!src->isContained())
+    {
+        BuildUse(src X86_ARG(varTypeIsByte(conv->GetType()) ? allByteRegs() : RBM_NONE));
+    }
+    else
+    {
+        assert(src->OperIs(GT_LCL_LOAD, GT_LCL_LOAD_FLD));
+    }
+
+    BuildDef(conv);
+}
+
+void LinearScan::BuildIndLoad(GenTreeIndLoad* load)
+{
+    assert(!load->TypeIs(TYP_STRUCT));
+
+#ifdef FEATURE_SIMD
+    if (load->TypeIs(TYP_SIMD12) && !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
+    {
+        BuildInternalFloatDef(load);
+        // We need an internal register different from the destination
+        // register and both registers are used at the same time.
+        setInternalRegsDelayFree = true;
+    }
+#endif
+
+    BuildAddrUses(load->GetAddr());
+    BuildInternalUses();
+    BuildDef(load);
+}
+
+void LinearScan::BuildIndStore(GenTreeIndStore* store)
+{
+    assert(!store->TypeIs(TYP_STRUCT));
+
+    GenTree* value = store->GetValue();
+
+#ifdef FEATURE_SIMD
+    if (store->TypeIs(TYP_SIMD12) && value->isContained())
+    {
+#ifdef TARGET_64BIT
+        BuildInternalIntDef(store);
+#else
+        BuildInternalFloatDef(store);
+#endif
+        BuildAddrUses(store->GetAddr());
+
+        if (value->OperIs(GT_IND_LOAD))
+        {
+            BuildAddrUses(value->AsIndLoad()->GetAddr());
+        }
+
+        BuildInternalUses();
+
+        return;
+    }
+#endif // FEATURE_SIMD
+
+    BuildAddrUses(store->GetAddr());
+
+    bool isShift = false;
+
+    if (value->isContained() && value->OperIsRMWMemOp())
+    {
+        GenTreeIndir* load;
+
+        if (value->OperIsBinary())
+        {
+            isShift = value->OperIsShiftOrRotate();
+            load    = value->AsOp()->GetOp(0)->AsIndir();
+            value   = value->AsOp()->GetOp(1);
+        }
+        else
+        {
+            load  = value->AsUnOp()->GetOp(0)->AsIndir();
+            value = nullptr;
+        }
+    }
+
+    if ((value != nullptr) && !value->isContained())
+    {
+        RegSet regs = RBM_NONE;
+
+        if (isShift)
+        {
+            regs = RBM_RCX;
+        }
+#ifdef TARGET_X86
+        else if (varTypeIsByte(store->GetType()))
+        {
+            regs = allByteRegs();
+        }
+#endif
+
+        BuildUse(value, regs);
+    }
+
+#ifdef FEATURE_SIMD
+    if (store->TypeIs(TYP_SIMD12) && !value->IsVecZero() &&
+        !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
+    {
+        BuildInternalFloatDef(store);
+    }
+#endif
+
+    BuildInternalUses();
+}
 
 void LinearScan::BuildStructStore(GenTree* store, StructStoreKind kind, ClassLayout* layout)
 {
@@ -1251,7 +1371,7 @@ void LinearScan::BuildArgStore(GenTreeArgStore* store)
 #endif
 }
 
-void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
+void LinearScan::BuildLclHeap(GenTreeUnOp* lclheap)
 {
     // Size                  Init Memory  # temp regs
     // 0                     don't care   0 (returns 0)
@@ -1265,7 +1385,7 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
     // Note: Here we don't need internal register to be different from targetReg.
     // Rather, require it to be different from operand's reg.
 
-    GenTree* size         = tree->GetOp(0);
+    GenTree* size         = lclheap->GetOp(0);
     unsigned tempRegCount = 0;
 
     if (!size->IsIntCon())
@@ -1304,7 +1424,7 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
 
     for (unsigned i = 0; i < tempRegCount; i++)
     {
-        BuildInternalIntDef(tree);
+        BuildInternalIntDef(lclheap);
     }
 
     if (!size->isContained())
@@ -1313,20 +1433,20 @@ void LinearScan::BuildLclHeap(GenTreeUnOp* tree)
     }
 
     BuildInternalUses();
-    BuildDef(tree);
+    BuildDef(lclheap);
 }
 
-void LinearScan::BuildDivMod(GenTreeOp* tree)
+void LinearScan::BuildDivMod(GenTreeOp* div)
 {
-    assert(tree->OperIs(GT_SDIV, GT_SREM, GT_UDIV, GT_UREM) && varTypeIsIntegral(tree->GetType()));
+    assert(div->OperIs(GT_SDIV, GT_SREM, GT_UDIV, GT_UREM) && varTypeIsIntegral(div->GetType()));
 
-    GenTree* op1 = tree->GetOp(0);
-    GenTree* op2 = tree->GetOp(1);
+    GenTree* op1 = div->GetOp(0);
+    GenTree* op2 = div->GetOp(1);
 
 #ifdef TARGET_X86
     if (op1->OperIs(GT_LONG))
     {
-        assert(tree->OperIs(GT_UREM));
+        assert(div->OperIs(GT_UREM));
         assert(op1->isContained());
         assert(op2->IsIntCon());
 
@@ -1334,7 +1454,7 @@ void LinearScan::BuildDivMod(GenTreeOp* tree)
         GenTree* hiVal = op1->AsOp()->GetOp(1);
         assert(!loVal->isContained() && !hiVal->isContained());
 
-        BuildInternalIntDef(tree);
+        BuildInternalIntDef(div);
         BuildUse(loVal, RBM_EAX);
         BuildUse(hiVal, RBM_EDX);
     }
@@ -1346,8 +1466,104 @@ void LinearScan::BuildDivMod(GenTreeOp* tree)
 
     BuildDelayFreeOperandUses(op2, op1, allIntRegs() & ~(RBM_RAX | RBM_RDX));
     BuildInternalUses();
-    BuildKills(tree, RBM_RAX | RBM_RDX);
-    BuildDef(tree, tree->OperIs(GT_SDIV, GT_UDIV) ? RBM_RAX : RBM_RDX);
+    BuildKills(div, RBM_RAX | RBM_RDX);
+    BuildDef(div, div->OperIs(GT_SDIV, GT_UDIV) ? RBM_RAX : RBM_RDX);
+}
+
+void LinearScan::BuildMul(GenTreeOp* mul)
+{
+    assert(mul->OperIs(GT_MUL, GT_OVF_SMUL, GT_OVF_UMUL) && varTypeIsIntegral(mul->GetType()));
+
+    GenTree* op1 = mul->GetOp(0);
+    GenTree* op2 = mul->GetOp(1);
+
+    if (op2->IsContainedIntCon())
+    {
+        BuildOperandUses(op1);
+    }
+    else
+    {
+        BuildRMWUses(mul);
+    }
+
+    if (mul->OperIs(GT_OVF_UMUL))
+    {
+        BuildKills(mul, RBM_RAX | RBM_RDX);
+        BuildDef(mul, RBM_RAX);
+    }
+    else
+    {
+        BuildDef(mul);
+    }
+}
+
+void LinearScan::BuildMulLong(GenTreeOp* mul)
+{
+#ifdef TARGET_X86
+    assert(mul->OperIs(GT_SMULH, GT_UMULH, GT_SMULL, GT_UMULL));
+#else
+    assert(mul->OperIs(GT_SMULH, GT_UMULH));
+#endif
+    assert(varTypeIsIntegral(mul->GetType()));
+
+    GenTree* op1 = mul->GetOp(0);
+    GenTree* op2 = mul->GetOp(1);
+
+    BuildRMWUses(mul);
+    BuildKills(mul, RBM_RAX | RBM_RDX);
+
+#ifdef TARGET_X86
+    if (mul->OperIs(GT_SMULL, GT_UMULL))
+    {
+        BuildDef(mul, TYP_INT, RBM_RAX, 0);
+        BuildDef(mul, TYP_INT, RBM_RDX, 1);
+    }
+    else
+#endif
+    {
+        BuildDef(mul, RBM_RDX);
+    }
+}
+
+void LinearScan::BuildCmp(GenTreeOp* cmp)
+{
+    assert(cmp->OperIsCompare() || cmp->OperIs(GT_CMP));
+
+    GenTree* op1 = cmp->GetOp(0);
+    GenTree* op2 = cmp->GetOp(1);
+
+#ifdef TARGET_X86
+    bool needByteRegs = false;
+
+    if (varTypeIsByte(op1->GetType()) && varTypeIsByte(op2->GetType()))
+    {
+        needByteRegs = true;
+    }
+    else if (varTypeIsByte(op1->GetType()) && op2->IsIntCon())
+    {
+        needByteRegs = true;
+    }
+    else if (op1->IsIntCon() && varTypeIsByte(op2->GetType()))
+    {
+        needByteRegs = true;
+    }
+
+    RegSet opCandidates = needByteRegs ? allByteRegs() : RBM_NONE;
+#endif // TARGET_X86
+
+    BuildOperandUses(op1 X86_ARG(opCandidates));
+    BuildOperandUses(op2 X86_ARG(opCandidates));
+
+    if (!cmp->TypeIs(TYP_VOID))
+    {
+        BuildDef(cmp X86_ARG(allByteRegs()));
+    }
+}
+
+void LinearScan::BuildBoundsChk(GenTreeBoundsChk* node)
+{
+    BuildOperandUses(node->GetOp(0));
+    BuildOperandUses(node->GetOp(1));
 }
 
 void LinearScan::BuildIntrinsic(GenTreeIntrinsic* tree)
@@ -1745,218 +1961,5 @@ void LinearScan::BuildHWIntrinsic(GenTreeHWIntrinsic* node)
     }
 }
 #endif
-
-void LinearScan::BuildBoundsChk(GenTreeBoundsChk* node)
-{
-    BuildOperandUses(node->GetOp(0));
-    BuildOperandUses(node->GetOp(1));
-}
-
-void LinearScan::BuildConv(GenTreeUnOp* conv)
-{
-    assert(conv->OperIs(GT_CONV) && varTypeIsSmallInt(conv->GetType()));
-
-    GenTree* src = conv->GetOp(0);
-#ifdef TARGET_X86
-    assert(!src->TypeIs(TYP_LONG));
-#endif
-
-    if (!src->isContained())
-    {
-        BuildUse(src X86_ARG(varTypeIsByte(conv->GetType()) ? allByteRegs() : RBM_NONE));
-    }
-    else
-    {
-        assert(src->OperIs(GT_LCL_LOAD, GT_LCL_LOAD_FLD));
-    }
-
-    BuildDef(conv);
-}
-
-void LinearScan::BuildIndLoad(GenTreeIndLoad* load)
-{
-    assert(!load->TypeIs(TYP_STRUCT));
-
-#ifdef FEATURE_SIMD
-    if (load->TypeIs(TYP_SIMD12) && !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
-    {
-        BuildInternalFloatDef(load);
-        // We need an internal register different from the destination
-        // register and both registers are used at the same time.
-        setInternalRegsDelayFree = true;
-    }
-#endif
-
-    BuildAddrUses(load->GetAddr());
-    BuildInternalUses();
-    BuildDef(load);
-}
-
-void LinearScan::BuildIndStore(GenTreeIndStore* store)
-{
-    assert(!store->TypeIs(TYP_STRUCT));
-
-    GenTree* value = store->GetValue();
-
-#ifdef FEATURE_SIMD
-    if (store->TypeIs(TYP_SIMD12) && value->isContained())
-    {
-#ifdef TARGET_64BIT
-        BuildInternalIntDef(store);
-#else
-        BuildInternalFloatDef(store);
-#endif
-        BuildAddrUses(store->GetAddr());
-
-        if (value->OperIs(GT_IND_LOAD))
-        {
-            BuildAddrUses(value->AsIndLoad()->GetAddr());
-        }
-
-        BuildInternalUses();
-
-        return;
-    }
-#endif // FEATURE_SIMD
-
-    BuildAddrUses(store->GetAddr());
-
-    bool isShift = false;
-
-    if (value->isContained() && value->OperIsRMWMemOp())
-    {
-        GenTreeIndir* load;
-
-        if (value->OperIsBinary())
-        {
-            isShift = value->OperIsShiftOrRotate();
-            load    = value->AsOp()->GetOp(0)->AsIndir();
-            value   = value->AsOp()->GetOp(1);
-        }
-        else
-        {
-            load  = value->AsUnOp()->GetOp(0)->AsIndir();
-            value = nullptr;
-        }
-    }
-
-    if ((value != nullptr) && !value->isContained())
-    {
-        RegSet regs = RBM_NONE;
-
-        if (isShift)
-        {
-            regs = RBM_RCX;
-        }
-#ifdef TARGET_X86
-        else if (varTypeIsByte(store->GetType()))
-        {
-            regs = allByteRegs();
-        }
-#endif
-
-        BuildUse(value, regs);
-    }
-
-#ifdef FEATURE_SIMD
-    if (store->TypeIs(TYP_SIMD12) && !value->IsVecZero() &&
-        !compiler->compOpportunisticallyDependsOn(InstructionSet_SSE41))
-    {
-        BuildInternalFloatDef(store);
-    }
-#endif
-
-    BuildInternalUses();
-}
-
-void LinearScan::BuildMul(GenTreeOp* mul)
-{
-    assert(mul->OperIs(GT_MUL, GT_OVF_SMUL, GT_OVF_UMUL) && varTypeIsIntegral(mul->GetType()));
-
-    GenTree* op1 = mul->GetOp(0);
-    GenTree* op2 = mul->GetOp(1);
-
-    if (op2->IsContainedIntCon())
-    {
-        BuildOperandUses(op1);
-    }
-    else
-    {
-        BuildRMWUses(mul);
-    }
-
-    if (mul->OperIs(GT_OVF_UMUL))
-    {
-        BuildKills(mul, RBM_RAX | RBM_RDX);
-        BuildDef(mul, RBM_RAX);
-    }
-    else
-    {
-        BuildDef(mul);
-    }
-}
-
-void LinearScan::BuildMulLong(GenTreeOp* mul)
-{
-#ifdef TARGET_X86
-    assert(mul->OperIs(GT_SMULH, GT_UMULH, GT_SMULL, GT_UMULL));
-#else
-    assert(mul->OperIs(GT_SMULH, GT_UMULH));
-#endif
-    assert(varTypeIsIntegral(mul->GetType()));
-
-    GenTree* op1 = mul->GetOp(0);
-    GenTree* op2 = mul->GetOp(1);
-
-    BuildRMWUses(mul);
-    BuildKills(mul, RBM_RAX | RBM_RDX);
-
-#ifdef TARGET_X86
-    if (mul->OperIs(GT_SMULL, GT_UMULL))
-    {
-        BuildDef(mul, TYP_INT, RBM_RAX, 0);
-        BuildDef(mul, TYP_INT, RBM_RDX, 1);
-    }
-    else
-#endif
-    {
-        BuildDef(mul, RBM_RDX);
-    }
-}
-
-void LinearScan::BuildCmp(GenTreeOp* cmp)
-{
-    assert(cmp->OperIsCompare() || cmp->OperIs(GT_CMP));
-
-    GenTree* op1 = cmp->GetOp(0);
-    GenTree* op2 = cmp->GetOp(1);
-
-#ifdef TARGET_X86
-    bool needByteRegs = false;
-
-    if (varTypeIsByte(op1->GetType()) && varTypeIsByte(op2->GetType()))
-    {
-        needByteRegs = true;
-    }
-    else if (varTypeIsByte(op1->GetType()) && op2->IsIntCon())
-    {
-        needByteRegs = true;
-    }
-    else if (op1->IsIntCon() && varTypeIsByte(op2->GetType()))
-    {
-        needByteRegs = true;
-    }
-
-    RegSet opCandidates = needByteRegs ? allByteRegs() : RBM_NONE;
-#endif // TARGET_X86
-
-    BuildOperandUses(op1 X86_ARG(opCandidates));
-    BuildOperandUses(op2 X86_ARG(opCandidates));
-
-    if (!cmp->TypeIs(TYP_VOID))
-    {
-        BuildDef(cmp X86_ARG(allByteRegs()));
-    }
-}
 
 #endif // TARGET_XARCH
