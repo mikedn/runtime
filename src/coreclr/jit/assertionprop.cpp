@@ -2034,12 +2034,12 @@ private:
                 continue;
             }
 
-            if (assertion.op2.vn != ValueNumStore::NullVN)
+            if ((assertion.op1.vn != vn) && (assertion.op1.vn != baseVN))
             {
                 continue;
             }
 
-            if ((assertion.op1.vn != vn) && (assertion.op1.vn != baseVN))
+            if (!vnStore->IsZeroConst(assertion.op2.vn))
             {
                 continue;
             }

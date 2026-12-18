@@ -2426,8 +2426,8 @@ ValueNum ValueNumStore::EvalFuncForConstantArg1(var_types type, VNFunc func, Val
         }
         break;
 
-    case GT_SREM:
-    case GT_UREM:
+    case VNOP_SREM:
+    case VNOP_UREM:
         if (IsOneConst(vn1))
         {
             return VNZeroForType(type);
