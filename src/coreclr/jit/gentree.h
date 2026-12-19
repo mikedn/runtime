@@ -2061,10 +2061,7 @@ protected:
     {
         assert(op1 != nullptr);
 
-        if (op1 != nullptr)
-        {
-            gtFlags |= op1->GetSideEffects();
-        }
+        gtFlags |= op1->GetSideEffects();
     }
 
     GenTreeUnOp(const GenTreeUnOp* copyFrom) : GenTree(copyFrom), gtOp1(copyFrom->gtOp1)
@@ -2148,10 +2145,7 @@ public:
         assert(op2 != nullptr);
         assert(!OperIsUnary(oper));
 
-        if (op2 != nullptr)
-        {
-            gtFlags |= op2->GetSideEffects();
-        }
+        gtFlags |= op2->GetSideEffects();
     }
 
     GenTreeOp(const GenTreeOp* copyFrom) : GenTreeUnOp(copyFrom), gtOp2(copyFrom->gtOp2)
