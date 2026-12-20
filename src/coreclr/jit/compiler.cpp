@@ -1876,9 +1876,10 @@ void Compiler::generatePatchpointInfo()
         // Record FramePtr relative offset (no localloc yet)
         patchpointInfo->SetOffset(lclNum, lcl->GetStackOffset());
 
-        // Note if IL stream contained an address-of that potentially leads to exposure.
-        // This bit of IL may be skipped by OSR partial importation.
-        if (lcl->lvHasLdAddrOp)
+        // We need to remember locals that are address exposed, OSR partial importation can
+        // skipt IL code that makes the local address exposed. And we don't know what happened
+        // to the address, it could have been stored in a different local, or even on the heap.
+        if (lcl->IsAddressExposed())
         {
             patchpointInfo->SetIsExposed(lclNum);
         }

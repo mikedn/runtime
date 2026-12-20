@@ -1918,7 +1918,7 @@ LclVarDsc* Compiler::inlAllocArgLcl(InlineInfo* inlineInfo, unsigned ilArgNum)
 
     if (argInfo.paramIsAddressTaken)
     {
-        tmpLcl->lvHasLdAddrOp = 1;
+        tmpLcl->lvHasLdAddrOp = true;
     }
 
     if (varTypeIsStruct(argInfo.paramType))

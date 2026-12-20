@@ -263,11 +263,7 @@ void Compiler::lvaInitLocals()
         {
             JITDUMP("-- V%02u is OSR exposed\n", lclNum);
             lcl->lvHasLdAddrOp = true;
-
-            if (!lcl->TypeIs(TYP_STRUCT))
-            {
-                lvaSetAddressExposed(lcl);
-            }
+            lvaSetAddressExposed(lcl);
         }
     }
 
@@ -707,7 +703,6 @@ void Compiler::lvaInitUserParam(ParamAllocInfo& paramInfo, CORINFO_ARG_LIST_HAND
     if (opts.IsOSR() && info.compPatchpointInfo->IsExposed(paramInfo.lclNum))
     {
         JITDUMP("-- V%02u is OSR exposed\n", paramInfo.lclNum);
-
         lcl->lvHasLdAddrOp = true;
         lvaSetAddressExposed(lcl);
     }
