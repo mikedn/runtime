@@ -3531,6 +3531,9 @@ void Compiler::lvaRetypeImplicitByRefParams()
         // cannot -- any uses of the struct parameter's address are uses of the pointer
         // parameter's value, and there's no way for the MSIL to reference the pointer
         // parameter's address.  So clear the address-taken bit for the parameter.
+        // We still need this information for tail call checks so we preserve it in
+        // lvHasLdAddrOp, which is no longer used in subsequent phases.
+        lcl->lvHasLdAddrOp     = lcl->lvAddrExposed;
         lcl->lvAddrExposed     = false;
         lcl->lvDoNotEnregister = false;
 

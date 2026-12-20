@@ -8407,12 +8407,9 @@ void Compiler::abiMorphImplicitByRefStructArg(GenTreeCall* call, CallArgInfo* ar
     // We don't need a copy if this is the last use of an implicit by-ref local.
     if (opts.OptimizationEnabled())
     {
-        GenTreeLclLoad* const lclNode = arg->IsImplicitByrefIndir(this);
-
-        if (lclNode != nullptr)
+        if (GenTreeLclLoad* const lclNode = arg->IsImplicitByrefIndir(this))
         {
-            LclVarDsc* const lcl              = lclNode->GetLcl();
-            const unsigned   totalAppearances = lcl->GetImplicitByRefParamAnyRefCount();
+            LclVarDsc* const lcl = lclNode->GetLcl();
 
             // We don't have liveness so we rely on other indications of last use.
             //
@@ -8428,11 +8425,22 @@ void Compiler::abiMorphImplicitByRefStructArg(GenTreeCall* call, CallArgInfo* ar
             //
             // * (may not copy) if there is exactly one use of the local in the method,
             //   and the call is not in loop, this is a last use.
-            //
-            const bool isTailCallLastUse = call->IsTailCall();
-            const bool isCallLastUse     = (totalAppearances == 1) && !fgMightHaveLoop();
-            const bool isNoReturnLastUse = (totalAppearances == 1) && call->IsNoReturn();
-            if (isTailCallLastUse || isCallLastUse || isNoReturnLastUse)
+
+            if (call->IsTailCall())
+            {
+                assert(!lcl->IsAddressExposedImplicitByRefParam());
+
+                argInfo->SetNode(lclNode);
+
+                JITDUMP("did not make outgoing copy for tailcall use of implicit byref V%02u\n", lcl->GetLclNum());
+                return;
+            }
+
+            const unsigned anyRefCount       = lcl->GetImplicitByRefParamAnyRefCount();
+            const bool     isCallLastUse     = (anyRefCount == 1) && !fgMightHaveLoop();
+            const bool     isNoReturnLastUse = (anyRefCount == 1) && call->IsNoReturn();
+
+            if ((isCallLastUse || isNoReturnLastUse) && !lcl->IsAddressExposedImplicitByRefParam())
             {
                 argInfo->SetNode(lclNode);
 
@@ -8726,11 +8734,11 @@ bool Compiler::moCanFastTailCall(GenTreeCall* call, const char** failReason)
 }
 
 #if defined(WINDOWS_AMD64_ABI) || defined(TARGET_ARM64)
-// Check to see if this call has a byref parameter that requires a struct copy in the caller.
-// Returns true or false based on whether this call has a byref parameter that requires
-// a struct copy in the caller.
 bool Compiler::moCallHasMustCopyByrefParameter(CallInfo* callInfo)
 {
+    BitVecTraits lclSetTraits(lvaCount, this);
+    BitVec       lclSet = BitVecOps::MakeEmpty(lclSetTraits);
+
     for (unsigned index = 0; index < callInfo->GetArgCount(); ++index)
     {
         CallArgInfo* argInfo = callInfo->GetArgInfo(index);
@@ -8749,128 +8757,31 @@ bool Compiler::moCallHasMustCopyByrefParameter(CallInfo* callInfo)
 
         if (lclNode == nullptr)
         {
-            // If the implicit by-ref arg isn't itself an implicit by-ref parameter then
-            // we need to make a local copy and thus can't fast tail call. N.B. that it
-            // may be possible to avoid copying a local variable (e.g. if the arg is its
-            // last use) but then we'd be passing the address of that local so we still
-            // can't fast tail call.
+            // If the implicit by-ref arg isn't itself an implicit by-ref parameter then it is a local load,
+            // and we can't pass its address to the callee, or it's an indirect load and then we have to make
+            // a copy to a temporary local, and again we cannot pass its address to the callee.
 
+            JITDUMP("Arg [%06u] is implicit-byref but it's not implicit-byref param\n", argInfo->GetNode()->GetID());
             return true;
         }
 
         LclVarDsc* lcl = lclNode->GetLcl();
 
-        JITDUMP("Arg [%06u] is implicit byref V%02u, checking if it's aliased\n", argInfo->GetNode()->GetID(),
-                lcl->GetLclNum());
-
-        const unsigned totalAppearances = lcl->GetImplicitByRefParamAnyRefCount();
-        const unsigned callAppearances  = lcl->GetImplicitByRefParamCallRefCount();
-        assert(totalAppearances >= callAppearances);
-
-        if (totalAppearances == 1)
+        if (lcl->IsAddressExposedImplicitByRefParam())
         {
-            JITDUMP("Arg is the only use of V%02u\n", lcl->GetLclNum());
+            // We have no way to check where the address was stored (e.g. in a static field that the callee may read).
 
-            continue;
-        }
-
-        if (totalAppearances > callAppearances)
-        {
-            // TODO-MIKE-Review: Main added this to fix a bug (likely the one noted in the TODOs
-            // bellow). However, it seems that this is more conservative than it needs to be,
-            // we probably only care if those non call appearances are due to the local being
-            // address exposed.
-
-            JITDUMP("Arg V%02u has %u non arg uses\n", lcl->GetLclNum(), totalAppearances - callAppearances);
-
+            JITDUMP("V%02u implicit-byref param is address exposed\n", lcl->GetLclNum());
             return true;
         }
 
-        // If the param has multiple uses then some of them may appear in other args of this call,
-        // either because the param (or a portion of it) is passed in multiple args or because its
-        // address is somehow passed in an arg. We need to scan the arg list to find such uses so
-        // this has quadratic complexity.
-
-        if (callInfo->GetArgCount() > 6)
+        if (!BitVecOps::TryAddElemD(lclSetTraits, lclSet, lcl->GetLclNum()))
         {
-            JITDUMP("Arg alias analysis too costly, call has %u args\n", callInfo->GetArgCount());
+            // Implicit-byref params must not be aliased so we cannot pass the same address to multiple arguments.
 
+            JITDUMP("V%02u implicit-byref param is passed in multiple args\n", lcl->GetLclNum());
             return true;
         }
-
-        for (unsigned index2 = 0; index2 < callInfo->GetArgCount(); ++index2)
-        {
-            if (index2 == index)
-            {
-                continue;
-            }
-
-            CallArgInfo* argInfo2 = callInfo->GetArgInfo(index2);
-            GenTree*     argNode2 = argInfo2->GetNode();
-
-            JITDUMPTREE(argNode2, "Checking other arg:\n");
-
-            if (argNode2->OperIsConst())
-            {
-                // A const arg can't alias a parameter.
-                continue;
-            }
-
-            if (argInfo2->IsImplicitByRef())
-            {
-                GenTreeLclLoad* const lclNode2 = argNode2->IsImplicitByrefIndir(this);
-
-                if ((lclNode2 != nullptr) && (lcl == lclNode2->GetLcl()))
-                {
-                    JITDUMP("Implicit byref param V%02u value is passed in multiple args\n", lcl->GetLclNum());
-                    return true;
-                }
-
-                // TODO-MIKE-Review: Old code had a dump message saying "that the arg refers to different
-                // implicit byref local". This seems bogus - there's nothing stopping one from storing
-                // the address of any param into whatever struct gets passed here.
-                continue;
-            }
-
-            if ((argInfo2->GetArgType() != TYP_BYREF) && (argInfo2->GetArgType() != TYP_I_IMPL))
-            {
-                // TODO-MIKE-Review: Similar to the above comment. We could have a struct parameter that
-                // contains the address of any param.
-                continue;
-            }
-
-            if (argNode2->OperIs(GT_LCL_LOAD) && (argNode2->AsLclLoad()->GetLcl() == lcl))
-            {
-                JITDUMP("Implicit byref param V%02u address is also passed in an arg\n", lcl->GetLclNum());
-                return true;
-            }
-
-            if (argNode2->OperIs(GT_LCL_LOAD) && argNode2->AsLclLoad()->GetLcl()->IsParam())
-            {
-                // Other params can't alias implicit byref params.
-
-                // TODO-MIKE-Review: Here we go again - the initial param value cannot indeed alias an
-                // implicit by-ref param but one could store the address of one param in another param.
-                continue;
-            }
-
-            if (lcl->lvHasLdAddrOp)
-            {
-                // We have no idea what address this argument contains. If the parameter is address
-                // exposed then it could contain its address.
-
-                // TODO-MIKE-CQ: lvHasLdAddrOp is likely overly conservative. lvAddrExposed should be
-                // used instead but that one gets reset in lvaRetypeImplicitByRefParams.
-                // Maybe lvaRetypeImplicitByRefParams could copy lvAddrExposed somewhere so we can use
-                // it here, though care needs to be taken because nothing will ever update it.
-                // Or use lvHasLdAddrOp for implicit byref params and lvAddrExposed for anything else.
-
-                JITDUMP("V%02u is address exposed\n", lcl->GetLclNum());
-                return true;
-            }
-        }
-
-        JITDUMP("No other arg can alias V%02u\n", lcl->GetLclNum());
     }
 
     return false;
@@ -8962,25 +8873,10 @@ GenTree* Compiler::moMorphPotentialTailCall(GenTreeCall* call, Statement* stmt)
         }
     }
 
-    // We are still not sure whether it can be a tail call. Because, when converting
-    // a call to an implicit tail call, we must check that there are no locals with
-    // their address taken.  If this is the case, we have to assume that the address
-    // has been leaked and the current stack frame must live until after the final
-    // call.
-
-    // Verify that none of vars has lvHasLdAddrOp or lvAddrExposed bit set. Note
-    // that lvHasLdAddrOp is much more conservative.  We cannot just base it on
-    // lvAddrExposed alone since it is not guaranteed to be set on all VarDscs
-    // during morph stage. The reason for also checking lvAddrExposed is that in case
-    // of vararg methods user args are marked as addr exposed but not lvHasLdAddrOp.
-    // The combination of lvHasLdAddrOp and lvAddrExposed though conservative allows us
-    // never to be incorrect.
-    //
-    // TODO-Throughput: have a compiler level flag to indicate whether method has vars whose
-    // address is taken. Such a flag could be set whenever lvHasLdAddrOp or LvAddrExposed
-    // is set. This avoids the need for iterating through all lcl vars of the current
-    // method.  Right now throughout the code base we are not consistently using 'set'
-    // method to set lvHasLdAddrOp and lvAddrExposed flags.
+    // We are still not sure whether it can be a tail call. Because, when converting a call
+    // to an implicit tail call, we must check that there are no address exposed locals.
+    // If this is the case, we have to assume that the address has been leaked and the current
+    // stack frame must live until after the final call.
 
     bool isImplicitOrStressTailCall = call->IsImplicitTailCall() || call->IsStressTailCall();
 
@@ -9007,15 +8903,6 @@ GenTree* Compiler::moMorphPotentialTailCall(GenTreeCall* call, Statement* stmt)
         // so that we won't transform the recursive tail call into a loop.
         if (isImplicitOrStressTailCall)
         {
-            // TODO-MIKE-Review: Shouldn't this check only lvAddrExposed? This is likely
-            // the same issue moCallHasMustCopyByrefParameter has that it can't use
-            // lvAddrExposed because it's reset by lvaRetypeImplicitByRefParams.
-            if (lcl->lvHasLdAddrOp && !lcl->IsImplicitByRefParam())
-            {
-                failTailCall("Local address taken", lcl);
-                return nullptr;
-            }
-
             if (lcl->IsAddressExposed())
             {
                 failTailCall("Local address taken", lcl);

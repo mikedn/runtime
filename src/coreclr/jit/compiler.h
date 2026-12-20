@@ -280,6 +280,16 @@ public:
 #endif
     }
 
+    bool IsAddressExposedImplicitByRefParam() const
+    {
+#if defined(WINDOWS_AMD64_ABI) || defined(TARGET_ARM64)
+        assert(IsImplicitByRefParam());
+        return lvHasLdAddrOp;
+#else
+        return false;
+#endif
+    }
+
     ClassLayout* GetImplicitByRefParamLayout() const
     {
         assert(IsImplicitByRefParam());
