@@ -595,61 +595,6 @@ private:
     unsigned depth;
 };
 
-// helper function that will tell us if the IL instruction at the addr passed
-// by param consumes an address at the top of the stack. We use it to save
-// us lvAddrTaken
-bool Compiler::impILConsumesAddr(const uint8_t* codeAddr)
-{
-    assert(!compIsForInlining());
-
-    OPCODE opcode;
-
-    opcode = (OPCODE)getU1LittleEndian(codeAddr);
-
-    switch (opcode)
-    {
-    // case CEE_LDFLDA: We're taking this one out as if you have a sequence
-    // like
-    //
-    //          ldloca.0
-    //          ldflda whatever
-    //
-    // of a primitivelike struct, you end up after morphing with addr of a local
-    // that's not marked as addrtaken, which is wrong. Also ldflda is usually used
-    // for structs that contain other structs, which isnt a case we handle very
-    // well now for other reasons.
-
-    case CEE_LDFLD:
-    {
-        // We won't collapse small fields. This is probably not the right place to have this
-        // check, but we're only using the function for this purpose, and is easy to factor
-        // out if we need to do so.
-
-        CORINFO_RESOLVED_TOKEN resolvedToken;
-        impResolveToken(codeAddr + 1, &resolvedToken, CORINFO_TOKENKIND_Field);
-
-        var_types lclTyp = CorTypeToVarType(info.compCompHnd->getFieldType(resolvedToken.hField));
-
-        // Preserve 'small' int types
-        if (!varTypeIsSmall(lclTyp))
-        {
-            lclTyp = varActualType(lclTyp);
-        }
-
-        if (varTypeIsSmall(lclTyp))
-        {
-            return false;
-        }
-
-        return true;
-    }
-    default:
-        break;
-    }
-
-    return false;
-}
-
 void Compiler::impResolveToken(const uint8_t* addr, CORINFO_RESOLVED_TOKEN* resolvedToken, CorInfoTokenKind kind)
 {
     resolvedToken->tokenContext =
@@ -1630,42 +1575,21 @@ ILLabelSet Compiler::fgFindJumpTargets(ILStats* ilStats)
 
                 typeIsNormed = !varTypeIsStruct(lcl->GetType()) && lcl->lvImpTypeInfo.IsStruct();
 
-                // Determine if the next instruction will consume
-                // the address. If so we won't mark this var as
-                // address taken.
-                //
-                // We will put structs on the stack and changing
-                // the addrTaken of a local requires an extra pass
-                // in the morpher so we won't apply this
-                // optimization to structs.
-                //
-                // Debug code spills for every IL instruction, and
-                // therefore it will split statements, so we will
-                // need the address.  Note that this optimization
-                // is based in that we know what trees we will
-                // generate for this ldfld, and we require that we
-                // won't need the address of this local at all
+                // TODO-MIKE-CQ: Old code tried to skip this if the next instruction was LDFLD. That's not
+                // useful because the C# compiler almost never generates LDLOCA/LDFLD sequences, it generates
+                // LDLOC/LDFLD...LDFLD sequences. However, it does generates LDLOCA/LDFLDA../STFLD sequences.
+                // Problem is, the original approach wasn't correct to begin with, because it did not account
+                // for block boundaries. For this to be valid we'd need to know that none of the instructions
+                // in the sequence are branch targets, otherwise an intermediary address would be spilled to
+                // a temp and then LocalAddressVisitor will mark this local address exposed.
+                lcl->lvHasLdAddrOp = true;
 
-                const bool notStruct    = !varTypeIsStruct(lcl->GetType());
-                const bool notLastInstr = (codeAddr < codeEnd - sz);
-                const bool notDebugCode = !opts.compDbgCode;
-
-                if (notStruct && notLastInstr && notDebugCode && impILConsumesAddr(codeAddr + sz))
+                if (!info.compIsStatic && (varNum == 0))
                 {
-                    // We can skip the addrtaken, as next IL instruction consumes
-                    // the address.
-                }
-                else
-                {
-                    lcl->lvHasLdAddrOp = true;
-
-                    if (!info.compIsStatic && (varNum == 0))
-                    {
-                        // Addr taken on "this" pointer is significant,
-                        // go ahead to mark it as permanently addr-exposed here.
-                        // This may be conservative, but probably not very.
-                        lvaSetAddressExposed(lcl);
-                    }
+                    // Addr taken on "this" pointer is significant,
+                    // go ahead to mark it as permanently addr-exposed here.
+                    // This may be conservative, but probably not very.
+                    lvaSetAddressExposed(lcl);
                 }
             }
 

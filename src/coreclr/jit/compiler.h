@@ -3367,7 +3367,6 @@ public:
     bool impIsThis(GenTree* obj);
 
     BoxPattern impBoxPatternMatch(const uint8_t* codeAddr, const uint8_t* codeEnd, unsigned* patternSize);
-    bool impILConsumesAddr(const uint8_t* codeAddr);
     void impResolveToken(const uint8_t* addr, CORINFO_RESOLVED_TOKEN* resolvedToken, CorInfoTokenKind kind);
 
     void impDevirtualizeCall(GenTreeCall*            call,
