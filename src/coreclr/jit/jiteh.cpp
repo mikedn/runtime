@@ -3804,15 +3804,12 @@ void Compiler::verCheckNestingLevel(EHNodeDsc* root)
 
 #if defined(FEATURE_EH_FUNCLETS)
 
-#if defined(TARGET_ARM)
+#ifdef TARGET_ARM
 
-/*****************************************************************************
- * We just removed a BBJ_CALLFINALLY/BBJ_ALWAYS pair. If this was the only such pair
- * targeting the BBJ_ALWAYS target, then we need to clear the BBF_FINALLY_TARGET bit
- * so that target can also be removed. 'block' is the finally target. Since we just
- * removed the BBJ_ALWAYS, it better have the BBF_FINALLY_TARGET bit set.
- */
-
+// We just removed a BBJ_CALLFINALLY/BBJ_ALWAYS pair. If this was the only such pair
+// targeting the BBJ_ALWAYS target, then we need to clear the BBF_FINALLY_TARGET bit
+// so that target can also be removed. 'block' is the finally target. Since we just
+// removed the BBJ_ALWAYS, it better have the BBF_FINALLY_TARGET bit set.
 void Compiler::fgClearFinallyTargetBit(BasicBlock* block)
 {
     assert(fgComputePredsDone);
@@ -3839,7 +3836,7 @@ void Compiler::fgClearFinallyTargetBit(BasicBlock* block)
     block->bbFlags &= ~BBF_FINALLY_TARGET;
 }
 
-#endif // defined(TARGET_ARM)
+#endif // TARGET_ARM
 
 /*****************************************************************************
  * Is this an intra-handler control flow edge?

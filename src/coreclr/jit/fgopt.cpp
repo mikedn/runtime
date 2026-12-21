@@ -391,7 +391,7 @@ bool Compiler::fgRemoveUnreachableBlocks(BlockSet entryBlocks)
             block->bbJumpKind = BBJ_THROW;
             block->bbSetRunRarely();
 
-#if defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#ifdef TARGET_ARM
             // If this is a <BBJ_CALLFINALLY, BBJ_ALWAYS> pair, we have to clear BBF_FINALLY_TARGET flag on
             // the target node (of BBJ_ALWAYS) since BBJ_CALLFINALLY node is getting converted to a BBJ_THROW.
             if (bIsBBCallAlwaysPair)
@@ -399,7 +399,7 @@ bool Compiler::fgRemoveUnreachableBlocks(BlockSet entryBlocks)
                 noway_assert(block->bbNext->bbJumpKind == BBJ_ALWAYS);
                 fgClearFinallyTargetBit(block->bbNext->bbJumpDest);
             }
-#endif // defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#endif
         }
         else
         {
@@ -1395,11 +1395,13 @@ bool Compiler::fgCanCompactBlocks(BasicBlock* block, BasicBlock* bNext)
         return false;
     }
 
-#if defined(TARGET_ARM)
+#ifdef TARGET_ARM
     // We can't compact a finally target block, as we need to generate special code for such blocks during code
     // generation
     if ((bNext->bbFlags & BBF_FINALLY_TARGET) != 0)
+    {
         return false;
+    }
 #endif
 
     // We don't want to compact blocks that are in different Hot/Cold regions
@@ -1452,9 +1454,9 @@ void Compiler::fgCompactBlocks(BasicBlock* block, BasicBlock* bNext)
     noway_assert(bNext->countOfInEdges() == 1 || block->isEmpty());
     noway_assert(bNext->bbPreds);
 
-#if defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#ifdef TARGET_ARM
     noway_assert((bNext->bbFlags & BBF_FINALLY_TARGET) == 0);
-#endif // defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#endif
 
     // Make sure the second block is not the start of a TRY block or an exception handler
 
@@ -1462,7 +1464,7 @@ void Compiler::fgCompactBlocks(BasicBlock* block, BasicBlock* bNext)
     noway_assert((bNext->bbFlags & BBF_TRY_BEG) == 0);
     noway_assert((bNext->bbFlags & BBF_DONT_REMOVE) == 0);
 
-    /* both or none must have an exception handler */
+    // Both or none must have an exception handler
     noway_assert(block->hasTryIndex() == bNext->hasTryIndex());
 
     JITDUMP("\nCompacting blocks " FMT_BB " and " FMT_BB ":\n", block->bbNum, bNext->bbNum);
@@ -2052,7 +2054,7 @@ bool Compiler::fgOptimizeBranchToEmptyUnconditional(BasicBlock* block, BasicBloc
         optimizeJump = false;
     }
 
-#if defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#ifdef TARGET_ARM
     // Don't optimize a jump to a finally target. For BB1->BB2->BB3, where
     // BB2 is a finally target, if we changed BB1 to jump directly to BB3,
     // it would skip the finally target. BB1 might be a BBJ_ALWAYS block part
@@ -2062,7 +2064,7 @@ bool Compiler::fgOptimizeBranchToEmptyUnconditional(BasicBlock* block, BasicBloc
     {
         optimizeJump = false;
     }
-#endif // defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#endif
 
     // Must optimize jump if bDest has been removed
     //
@@ -2259,20 +2261,20 @@ bool Compiler::fgOptimizeEmptyBlock(BasicBlock* block)
             }
         }
 
-#if defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
-        /* Don't remove finally targets */
+#ifdef TARGET_ARM
         if (block->bbFlags & BBF_FINALLY_TARGET)
+        {
             break;
-#endif // defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+        }
+#endif
 
-#if defined(FEATURE_EH_FUNCLETS)
-        /* Don't remove an empty block that is in a different EH region
-         * from its successor block, if the block is the target of a
-         * catch return. It is required that the return address of a
-         * catch be in the correct EH region, for re-raise of thread
-         * abort exceptions to work. Insert a NOP in the empty block
-         * to ensure we generate code for the block, if we keep it.
-         */
+#ifdef FEATURE_EH_FUNCLETS
+        // Don't remove an empty block that is in a different EH region
+        // from its successor block, if the block is the target of a
+        // catch return. It is required that the return address of a
+        // catch be in the correct EH region, for re-raise of thread
+        // abort exceptions to work. Insert a NOP in the empty block
+        // to ensure we generate code for the block, if we keep it.
         {
             BasicBlock* succBlock;
 

@@ -1613,10 +1613,11 @@ void Compiler::livInitNewBlock(BasicBlock* block)
         block->bbLiveOut = LiveSetOps::MakeEmpty(this);
     }
 
-    block->bbMemoryUse     = false;
-    block->bbMemoryDef     = false;
-    block->bbMemoryLiveIn  = false;
-    block->bbMemoryLiveOut = false;
+    assert(block->bbMemoryUse == false);
+    assert(block->bbMemoryDef == false);
+    assert(block->bbMemoryLiveIn == false);
+    assert(block->bbMemoryLiveOut == false);
+    assert(block->bbMemoryHavoc == false);
 }
 
 void Compiler::phSsaLiveness()

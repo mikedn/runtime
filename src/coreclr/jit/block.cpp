@@ -13,9 +13,11 @@ size_t BasicBlock::s_Count;
 static flowList* ShuffleHelper(unsigned hash, flowList* res)
 {
     flowList* head = res;
+
     for (flowList *prev = nullptr; res != nullptr; prev = res, res = res->flNext)
     {
         unsigned blkHash = (hash ^ (res->getBlock()->bbNum << 16) ^ res->getBlock()->bbNum);
+
         if (((blkHash % 1879) & 1) && prev != nullptr)
         {
             // Swap res with head.
@@ -24,6 +26,7 @@ static flowList* ShuffleHelper(unsigned hash, flowList* res)
             std::swap(head, res);
         }
     }
+
     return head;
 }
 
@@ -76,9 +79,11 @@ void EHSuccessorIterPosition::FindNextRegSuccTry(Compiler* comp, BasicBlock* blo
     {
         m_remainingRegSuccs--;
         m_curRegSucc = block->GetSucc(m_remainingRegSuccs, comp);
+
         if (comp->bbIsTryBeg(m_curRegSucc))
         {
             assert(m_curRegSucc->hasTryIndex()); // Since it is a try begin.
+
             unsigned newTryIndex = m_curRegSucc->getTryIndex();
 
             // If the try region started by "m_curRegSucc" (represented by newTryIndex) contains m_block,
@@ -90,6 +95,7 @@ void EHSuccessorIterPosition::FindNextRegSuccTry(Compiler* comp, BasicBlock* blo
 
             // Otherwise, consider this try.
             m_curTry = comp->ehGetDsc(newTryIndex);
+
             break;
         }
     }
@@ -98,6 +104,7 @@ void EHSuccessorIterPosition::FindNextRegSuccTry(Compiler* comp, BasicBlock* blo
 void EHSuccessorIterPosition::Advance(Compiler* comp, BasicBlock* block)
 {
     assert(m_curTry != nullptr);
+
     if (m_curTry->ebdEnclosingTryIndex != EHblkDsc::NO_ENCLOSING_INDEX)
     {
         m_curTry = comp->ehGetDsc(m_curTry->ebdEnclosingTryIndex);
@@ -201,16 +208,20 @@ flowList* Compiler::BlockPredsWithEH(BasicBlock* blk)
 bool BasicBlock::checkPredListOrder() const
 {
     unsigned lastBBNum = 0;
+
     for (BasicBlock* const predBlock : PredBlocks())
     {
         const unsigned bbNum = predBlock->bbNum;
+
         if (bbNum <= lastBBNum)
         {
             assert(bbNum != lastBBNum);
             return false;
         }
+
         lastBBNum = bbNum;
     }
+
     return true;
 }
 
@@ -232,7 +243,6 @@ void BasicBlock::ensurePredListOrder(Compiler* compiler)
 void BasicBlock::reorderPredList(Compiler* compiler)
 {
     // Count number or entries.
-    //
     int count = 0;
     for (flowList* const pred : PredEdges())
     {
@@ -240,14 +250,12 @@ void BasicBlock::reorderPredList(Compiler* compiler)
     }
 
     // If only 0 or 1 entry, nothing to reorder.
-    //
     if (count < 2)
     {
         return;
     }
 
     // Allocate sort vector if needed.
-    //
     if (compiler->fgPredListSortVector == nullptr)
     {
         CompAllocator allocator        = compiler->getAllocator(CMK_FlowList);
@@ -258,14 +266,12 @@ void BasicBlock::reorderPredList(Compiler* compiler)
     sortVector->clear();
 
     // Fill in the vector from the list.
-    //
     for (flowList* const pred : PredEdges())
     {
         sortVector->push_back(pred);
     }
 
     // Sort by increasing bbNum
-    //
     struct flowListBBNumCmp
     {
         bool operator()(const flowList* f1, const flowList* f2)
@@ -277,7 +283,6 @@ void BasicBlock::reorderPredList(Compiler* compiler)
     jitstd::sort(sortVector->begin(), sortVector->end(), flowListBBNumCmp());
 
     // Rethread the list.
-    //
     flowList* last = nullptr;
 
     for (flowList* current : *sortVector)
@@ -300,22 +305,13 @@ void BasicBlock::reorderPredList(Compiler* compiler)
     bbLastPred = last;
 }
 
-//------------------------------------------------------------------------
-// CloneBlockState: Try to populate `to` block with a copy of `from` block's statements, replacing
-//                  uses of local `varNum` with IntCns `varVal`.
+// Try to populate `to` block with a copy of `from` block's statements, replacing
+// uses of local `varNum` with IntCns `varVal`.
 //
-// Arguments:
-//    compiler - Jit compiler instance
-//    to - New/empty block to copy statements into
-//    from - Block to copy statements from
-//    varNum - lclVar uses with lclNum `varNum` will be replaced; can be ~0 to indicate no replacement.
-//    varVal - If replacing uses of `varNum`, replace them with int constants with value `varVal`.
-//
-// Return Value:
-//    Cloning may fail because this routine uses `gtCloneExpr` for cloning and it can't handle all
-//    IR nodes.  If cloning of any statement fails, `false` will be returned and block `to` may be
-//    partially populated.  If cloning of all statements succeeds, `true` will be returned and
-//    block `to` will be fully populated.
+// Cloning may fail because this routine uses `gtCloneExpr` for cloning and it can't handle all
+// IR nodes. If cloning of any statement fails, `false` will be returned and block `to` may be
+// partially populated.  If cloning of all statements succeeds, `true` will be returned and
+// block `to` will be fully populated.
 
 bool BasicBlock::CloneBlockState(
     Compiler* compiler, BasicBlock* to, const BasicBlock* from, const LclVarDsc* constLcl, const int constVal)
@@ -347,20 +343,22 @@ bool BasicBlock::CloneBlockState(
 
     for (Statement* const fromStmt : from->Statements())
     {
-        auto newExpr = compiler->gtCloneExpr(fromStmt->GetRootNode(), GTF_NONE, constLcl, constVal);
-        if (!newExpr)
+        GenTree* newExpr = compiler->gtCloneExpr(fromStmt->GetRootNode(), GTF_NONE, constLcl, constVal);
+
+        if (newExpr == nullptr)
         {
             // gtCloneExpr doesn't handle all opcodes, so may fail to clone a statement.
             // When that happens, it returns nullptr; abandon the rest of this block and
             // return `false` to the caller to indicate that cloning was unsuccessful.
             return false;
         }
+
         compiler->fgInsertStmtAtEnd(to, compiler->gtNewStmt(newExpr));
     }
+
     return true;
 }
 
-// LIR helpers
 void BasicBlock::MakeLIR()
 {
     assert(!IsLIR());
@@ -375,29 +373,11 @@ bool BasicBlock::IsLIR() const
     return (bbFlags & BBF_IS_LIR) != 0;
 }
 
-//------------------------------------------------------------------------
-// firstStmt: Returns the first statement in the block
-//
-// Arguments:
-//    None.
-//
-// Return Value:
-//    The first statement in the block's bbStmtList.
-//
 Statement* BasicBlock::firstStmt() const
 {
     return bbStmtList;
 }
 
-//------------------------------------------------------------------------
-// lastStmt: Returns the last statement in the block
-//
-// Arguments:
-//    None.
-//
-// Return Value:
-//    The last statement in the block's bbStmtList.
-//
 Statement* BasicBlock::lastStmt() const
 {
     if (bbStmtList == nullptr)
@@ -452,21 +432,11 @@ GenTree* BasicBlock::lastNode() const
     return IsLIR() ? m_lastNode : lastStmt()->GetRootNode();
 }
 
-//------------------------------------------------------------------------
-// GetUniquePred: Returns the unique predecessor of a block, if one exists.
+// Returns the unique predecessor of a block, if one exists.
 // The predecessor lists must be accurate.
-//
-// Arguments:
-//    None.
-//
-// Return Value:
-//    The unique predecessor of a block, or nullptr if there is no unique predecessor.
-//
-// Notes:
-//    If the first block has a predecessor (which it may have, if it is the target of
-//    a backedge), we never want to consider it "unique" because the prolog is an
-//    implicit predecessor.
-
+// If the first block has a predecessor (which it may have, if it is the target
+// of a backedge), we never want to consider it "unique" because the prolog is
+// an implicit predecessor.
 BasicBlock* BasicBlock::GetUniquePred(Compiler* compiler) const
 {
     if ((bbPreds == nullptr) || (bbPreds->flNext != nullptr) || (this == compiler->fgFirstBB))
@@ -479,39 +449,24 @@ BasicBlock* BasicBlock::GetUniquePred(Compiler* compiler) const
     }
 }
 
-//------------------------------------------------------------------------
-// GetUniqueSucc: Returns the unique successor of a block, if one exists.
+// Returns the unique successor of a block, if one exists.
 // Only considers BBJ_ALWAYS and BBJ_NONE block types.
-//
-// Arguments:
-//    None.
-//
-// Return Value:
-//    The unique successor of a block, or nullptr if there is no unique successor.
-
+// The unique successor of a block, or nullptr if there is no unique successor.
 BasicBlock* BasicBlock::GetUniqueSucc() const
 {
     if (bbJumpKind == BBJ_ALWAYS)
     {
         return bbJumpDest;
     }
-    else if (bbJumpKind == BBJ_NONE)
+
+    if (bbJumpKind == BBJ_NONE)
     {
         return bbNext;
     }
-    else
-    {
-        return nullptr;
-    }
+
+    return nullptr;
 }
 
-//------------------------------------------------------------------------
-// isEmpty: check if block is empty or contains only ignorable statements
-//
-// Return Value:
-//    True if block is empty, or contains only PHI assignments,
-//    or contains zero or more PHI assignments followed by NOPs.
-//
 bool BasicBlock::isEmpty() const
 {
     if (!IsLIR())
@@ -541,42 +496,47 @@ bool BasicBlock::isEmpty() const
 Statement* BasicBlock::FirstNonPhiDef() const
 {
     Statement* stmt = firstStmt();
+
     if (stmt == nullptr)
     {
         return nullptr;
     }
+
     GenTree* tree = stmt->GetRootNode();
+
     while (tree->IsPhiDef())
     {
         stmt = stmt->GetNextStmt();
+
         if (stmt == nullptr)
         {
             return nullptr;
         }
+
         tree = stmt->GetRootNode();
     }
+
     return stmt;
 }
 
 Statement* BasicBlock::FirstNonPhiDefOrCatchArgAsg() const
 {
     Statement* stmt = FirstNonPhiDef();
+
     if (stmt == nullptr)
     {
         return nullptr;
     }
+
     GenTree* tree = stmt->GetRootNode();
+
     if (tree->OperIs(GT_LCL_STORE) && tree->AsLclStore()->GetValue()->OperIs(GT_CATCH_ARG))
     {
         stmt = stmt->GetNextStmt();
     }
+
     return stmt;
 }
-
-/*****************************************************************************
- *
- *  Can a BasicBlock be inserted after this without altering the flowgraph
- */
 
 bool BasicBlock::bbFallsThrough() const
 {
@@ -591,14 +551,11 @@ bool BasicBlock::bbFallsThrough() const
     case BBJ_LEAVE:
     case BBJ_SWITCH:
         return false;
-
     case BBJ_NONE:
     case BBJ_COND:
         return true;
-
     case BBJ_CALLFINALLY:
         return ((bbFlags & BBF_RETLESS_CALL) == 0);
-
     default:
         assert(!"Unknown bbJumpKind in bbFallsThrough()");
         return true;
@@ -614,27 +571,16 @@ unsigned BasicBlock::NumSucc() const
     case BBJ_EHFINALLYRET:
     case BBJ_EHFILTERRET:
         return 0;
-
     case BBJ_CALLFINALLY:
     case BBJ_ALWAYS:
     case BBJ_EHCATCHRET:
     case BBJ_LEAVE:
     case BBJ_NONE:
         return 1;
-
     case BBJ_COND:
-        if (bbJumpDest == bbNext)
-        {
-            return 1;
-        }
-        else
-        {
-            return 2;
-        }
-
+        return bbJumpDest == bbNext ? 1 : 2;
     case BBJ_SWITCH:
         return bbJumpSwt->bbsCount;
-
     default:
         unreached();
     }
@@ -642,32 +588,22 @@ unsigned BasicBlock::NumSucc() const
 
 BasicBlock* BasicBlock::GetSucc(unsigned i) const
 {
-    assert(i < NumSucc()); // Index bounds check.
     switch (bbJumpKind)
     {
     case BBJ_CALLFINALLY:
     case BBJ_ALWAYS:
     case BBJ_EHCATCHRET:
     case BBJ_LEAVE:
+        assert(i == 0);
         return bbJumpDest;
-
     case BBJ_NONE:
         return bbNext;
-
     case BBJ_COND:
-        if (i == 0)
-        {
-            return bbNext;
-        }
-        else
-        {
-            assert(i == 1);
-            return bbJumpDest;
-        }
-
+        assert(i <= 1);
+        return i == 0 ? bbNext : bbJumpDest;
     case BBJ_SWITCH:
+        assert(i < bbJumpSwt->bbsCount);
         return bbJumpSwt->bbsDstTab[i];
-
     default:
         unreached();
     }
@@ -697,7 +633,6 @@ unsigned BasicBlock::NumSucc(Compiler* comp) const
     case BBJ_THROW:
     case BBJ_RETURN:
         return 0;
-
     case BBJ_CALLFINALLY:
     case BBJ_ALWAYS:
     case BBJ_EHCATCHRET:
@@ -705,13 +640,10 @@ unsigned BasicBlock::NumSucc(Compiler* comp) const
     case BBJ_LEAVE:
     case BBJ_NONE:
         return 1;
-
     case BBJ_COND:
         return 1 + (bbJumpDest != bbNext);
-
     case BBJ_SWITCH:
         return comp->GetDescriptorForSwitch(this)->numDistinctSuccs;
-
     default:
         unreached();
     }
@@ -719,7 +651,6 @@ unsigned BasicBlock::NumSucc(Compiler* comp) const
 
 BasicBlock* BasicBlock::GetSucc(unsigned i, Compiler* comp) const
 {
-    assert(comp != nullptr);
     assert(i < NumSucc(comp));
 
     switch (bbJumpKind)
@@ -727,7 +658,6 @@ BasicBlock* BasicBlock::GetSucc(unsigned i, Compiler* comp) const
     case BBJ_EHFINALLYRET:
         // Note: the following call is expensive.
         return comp->fgSuccOfFinallyRet(this, i);
-
     case BBJ_EHFILTERRET:
         assert(comp->fgFirstBlockOfHandler(this) == bbJumpDest);
         FALLTHROUGH;
@@ -736,28 +666,17 @@ BasicBlock* BasicBlock::GetSucc(unsigned i, Compiler* comp) const
     case BBJ_EHCATCHRET:
     case BBJ_LEAVE:
         return bbJumpDest;
-
     case BBJ_NONE:
         return bbNext;
-
     case BBJ_COND:
-        if (i == 0)
-        {
-            return bbNext;
-        }
-        else
-        {
-            assert(i == 1);
-            return bbJumpDest;
-        }
-
+        assert(i <= 1);
+        return i == 0 ? bbNext : bbJumpDest;
     case BBJ_SWITCH:
     {
         BBswtDesc* sd = comp->GetDescriptorForSwitch(this);
-        assert(i < sd->numDistinctSuccs); // Range check.
+        assert(i < sd->numDistinctSuccs);
         return sd->nonDuplicates[i];
     }
-
     default:
         unreached();
     }
@@ -830,29 +749,35 @@ GenTreeCall* BasicBlock::EndsWithTailCall(Compiler* comp,
     return result ? call : nullptr;
 }
 
-BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds jumpKind)
+BasicBlock::BasicBlock()
 {
-    BasicBlock* block;
+    // TODO-MIKE-Throughput: Check if proper member initialization isn't faster.
+    memset(this, 0, sizeof(BasicBlock));
+}
 
+BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds kind)
+{
     assert(fgSafeBasicBlockCreation);
-
-    block = new (this, CMK_BasicBlock) BasicBlock;
 
 #if MEASURE_BLOCK_SIZE
     BasicBlock::s_Count += 1;
     BasicBlock::s_Size += sizeof(*block);
 #endif
 
+    BasicBlock* block = new (this, CMK_BasicBlock) BasicBlock();
+
+#ifdef DEBUG
     // impLookupBBTable is invalid until impInitBBLookup is called again.
-    INDEBUG(impLookupBBTable = (BasicBlock**)0xCDCD);
+    impLookupBBTable = (BasicBlock**)0xCDCD;
+
+    block->bbID = compBasicBlockID++;
+#endif
 
     // scopeInfo needs to be able to differentiate between blocks which
     // correspond to some instrs (and so may have some LocalVarInfo
     // boundaries), or have been inserted by the JIT
     block->bbCodeOffs    = BAD_IL_OFFSET;
     block->bbCodeOffsEnd = BAD_IL_OFFSET;
-
-    INDEBUG(block->bbID = compBasicBlockID++);
 
     ++fgBBcount;
     ++fgBBNumMax;
@@ -873,10 +798,10 @@ BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds jumpKind)
 
     block->bbRefs       = 1;
     block->bbWeight     = BB_UNITY_WEIGHT;
-    block->bbJumpKind   = jumpKind;
+    block->bbJumpKind   = kind;
     block->bbNatLoopNum = NoLoopNum;
 
-    if (jumpKind == BBJ_THROW)
+    if (kind == BBJ_THROW)
     {
         block->bbSetRunRarely();
     }
@@ -1083,7 +1008,7 @@ void BasicBlock::dspFlags() const
     {
         printf("nullcheck ");
     }
-#if defined(FEATURE_EH_FUNCLETS) && defined(TARGET_ARM)
+#ifdef TARGET_ARM
     if (bbFlags & BBF_FINALLY_TARGET)
     {
         printf("ftarget ");
@@ -1182,52 +1107,35 @@ void BasicBlock::dspJumpKind() const
 {
     switch (bbJumpKind)
     {
+    case BBJ_NONE:
+        return;
     case BBJ_EHFINALLYRET:
         printf(" (finret)");
         return;
-
     case BBJ_EHFILTERRET:
         printf(" (fltret)");
         return;
-
     case BBJ_EHCATCHRET:
         printf(" -> " FMT_BB " (cret)", bbJumpDest->bbNum);
         return;
-
     case BBJ_THROW:
         printf(" (throw)");
         return;
-
     case BBJ_RETURN:
         printf(" (return)");
         return;
-
-    case BBJ_NONE:
-        return;
-
-    case BBJ_ALWAYS:
-        if (bbFlags & BBF_KEEP_BBJ_ALWAYS)
-        {
-            printf(" -> " FMT_BB " (ALWAYS)", bbJumpDest->bbNum);
-        }
-        else
-        {
-            printf(" -> " FMT_BB " (always)", bbJumpDest->bbNum);
-        }
-        return;
-
     case BBJ_LEAVE:
         printf(" -> " FMT_BB " (leave)", bbJumpDest->bbNum);
         return;
-
     case BBJ_CALLFINALLY:
         printf(" -> " FMT_BB " (callf)", bbJumpDest->bbNum);
         return;
-
     case BBJ_COND:
         printf(" -> " FMT_BB " (cond)", bbJumpDest->bbNum);
         return;
-
+    case BBJ_ALWAYS:
+        printf(" -> " FMT_BB " (%s)", bbJumpDest->bbNum, ((bbFlags & BBF_KEEP_BBJ_ALWAYS) != 0) ? "ALWAYS" : "always");
+        return;
     case BBJ_SWITCH:
     {
         printf(" ->");
@@ -1252,7 +1160,6 @@ void BasicBlock::dspJumpKind() const
         printf(" (switch)");
         return;
     }
-
     default:
         unreached();
     }

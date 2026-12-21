@@ -651,11 +651,7 @@ public:
     static size_t s_Count;
 #endif
 
-    BasicBlock()
-    {
-        // TODO-MIKE-Throughput: Check if proper member initialization isn't faster.
-        memset(this, 0, sizeof(BasicBlock));
-    }
+    BasicBlock();
 
     void setNext(BasicBlock* next)
     {
