@@ -830,16 +830,10 @@ GenTreeCall* BasicBlock::EndsWithTailCall(Compiler* comp,
     return result ? call : nullptr;
 }
 
-/*****************************************************************************
- *
- *  Allocate a basic block but don't append it to the current BB list.
- */
-
 BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds jumpKind)
 {
     BasicBlock* block;
 
-    /* Allocate the block descriptor and zero it out */
     assert(fgSafeBasicBlockCreation);
 
     block = new (this, CMK_BasicBlock) BasicBlock;
@@ -849,10 +843,8 @@ BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds jumpKind)
     BasicBlock::s_Size += sizeof(*block);
 #endif
 
-#ifdef DEBUG
-    // fgLookupBB() is invalid until fgInitBBLookup() is called again.
-    fgBBs = (BasicBlock**)0xCDCD;
-#endif
+    // impLookupBBTable is invalid until impInitBBLookup is called again.
+    INDEBUG(impLookupBBTable = (BasicBlock**)0xCDCD);
 
     // scopeInfo needs to be able to differentiate between blocks which
     // correspond to some instrs (and so may have some LocalVarInfo
@@ -860,11 +852,7 @@ BasicBlock* Compiler::bbNewBasicBlock(BBjumpKinds jumpKind)
     block->bbCodeOffs    = BAD_IL_OFFSET;
     block->bbCodeOffsEnd = BAD_IL_OFFSET;
 
-#ifdef DEBUG
-    block->bbID = compBasicBlockID++;
-#endif
-
-    /* Give the block a number, set the ancestor count and weight */
+    INDEBUG(block->bbID = compBasicBlockID++);
 
     ++fgBBcount;
     ++fgBBNumMax;

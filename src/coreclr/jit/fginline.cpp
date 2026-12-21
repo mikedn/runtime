@@ -822,16 +822,16 @@ void Compiler::inlCreateBasicBlocks()
     // We don't inline method with EH
     noway_assert(info.compXcptnsCount == 0);
 
-    ILLabelSet jumpTargets = fgFindJumpTargets();
+    ILLabelSet jumpTargets = impFindBranchTargets();
 
     if (compInlineResult->IsFailure())
     {
         return;
     }
 
-    unsigned retBlocks = fgMakeBasicBlocks(jumpTargets);
+    unsigned retBlocks = impMakeBasicBlocks(jumpTargets);
 
-    // If fgFindJumpTargets marked the call as "no return" there
+    // If impFindBranchTargets marked the call as "no return" there
     // really should be no BBJ_RETURN blocks in the method.
     bool markedNoReturn = impInlineInfo->iciCall->IsNoReturn();
     assert((markedNoReturn && (retBlocks == 0)) || (!markedNoReturn && (retBlocks >= 1)));

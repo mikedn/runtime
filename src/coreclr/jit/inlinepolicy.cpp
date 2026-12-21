@@ -1480,7 +1480,7 @@ double ExtendedDefaultPolicy::DetermineMultiplier()
     }
     else if ((m_ArgIsConst > 0) && (m_FoldableExpr < 1))
     {
-        // TODO: handle 'if (SomeMethod(constArg))' patterns in fgFindJumpTargets
+        // TODO: handle 'if (SomeMethod(constArg))' patterns in impFindBranchTargets
         // The previous version of inliner optimistically assumed this is "has const arg that feeds a conditional"
         multiplier += 3.0;
         JITDUMP("\nCallsite passes a consant.  Multiplier increased to %g.", multiplier);

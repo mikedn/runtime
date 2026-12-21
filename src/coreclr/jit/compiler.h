@@ -1529,9 +1529,6 @@ public:
     FieldSeqNode*  GetRefanyValueField();
     FieldSeqNode* GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle);
 
-    void        fgInitBBLookup();
-    BasicBlock* fgLookupBB(unsigned offs);
-
     BasicBlock* bbNewBasicBlock(BBjumpKinds jumpKind);
     BasicBlock* fgNewBBbefore(BBjumpKinds jumpKind, BasicBlock* block, bool extendRegion);
     BasicBlock* fgNewBBafter(BBjumpKinds jumpKind, BasicBlock* block, bool extendRegion);
@@ -3858,16 +3855,6 @@ public:
                            bool        initializingPreds = false); // Only set to 'true' when we are computing preds in
                                                                    // fgComputePreds()
 
-    struct ILStats
-    {
-        unsigned instrCount;
-        unsigned lclRefCount;
-    };
-
-    void compCreateBasicBlocks(ILStats& ilStats);
-    void compCreateEHTable();
-    INDEBUG(void dmpILJumpTargets(ILLabelSet targets);)
-
     bool fgIsBetterFallThrough(BasicBlock* bCur, BasicBlock* bAlt);
 
     bool fgCheckEHCanInsertAfterBlock(BasicBlock* blk, unsigned regionIndex, bool putInTryRegion);
@@ -4012,30 +3999,32 @@ public:
     bool fgProfileWeightsConsistent(weight_t weight1, weight_t weight2);
 
 protected:
-    BasicBlock** fgBBs; // Table of pointers to the BBs
+    BasicBlock** impLookupBBTable;
 
-    void        fgInitBBLookup();
-    BasicBlock* fgLookupBB(unsigned addr);
+    struct ILStats
+    {
+        unsigned instrCount;
+        unsigned lclRefCount;
+    };
 
-    ILLabelSet fgFindJumpTargets(ILStats* ilStats = nullptr);
-
-    void fgMarkBackwardJump(BasicBlock* startBlock, BasicBlock* endBlock);
-
-    void fgLinkBasicBlocks();
-
-    unsigned fgMakeBasicBlocks(ILLabelSet jumpTarget);
-
-    void fgCheckBasicBlockControlFlow();
-
-    void fgControlFlowPermitted(BasicBlock* blkSrc,
-                                BasicBlock* blkDest,
-                                bool        IsLeave = false /* is the src a leave block */);
-
-    bool fgFlowToFirstBlockOfInnerTry(BasicBlock* blkSrc, BasicBlock* blkDest, bool sibling);
-
-    void fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, InlineInfo* inlineInfo) const;
-
-    void fgAdjustForAddressTakenOrStoredThis();
+    void impCreateBasicBlocks(ILStats& ilStats);
+    void        impCreateEHTable();
+    void        impInitBBLookup();
+    BasicBlock* impLookupBB(unsigned addr);
+    ILLabelSet impFindBranchTargets(ILStats* ilStats = nullptr);
+    void impMarkBackwardJump(BasicBlock* startBlock, BasicBlock* endBlock);
+    void     impLinkBasicBlocks();
+    unsigned impMakeBasicBlocks(ILLabelSet jumpTarget);
+    void impCheckBasicBlockControlFlow();
+    void impControlFlowPermitted(BasicBlock* blkSrc,
+                                 BasicBlock* blkDest,
+                                 bool        IsLeave = false /* is the src a leave block */);
+    bool impFlowToFirstBlockOfInnerTry(BasicBlock* blkSrc, BasicBlock* blkDest, bool sibling);
+    void impObserveInlineConstants(OPCODE opcode, const FgStack& stack, InlineInfo* inlineInfo) const;
+    void impAdjustForAddressTakenOrStoredThis();
+#ifdef DEBUG
+    void impDumpILBranchTargets(ILLabelSet targets);
+#endif
 
     unsigned fgStressBBProf()
     {

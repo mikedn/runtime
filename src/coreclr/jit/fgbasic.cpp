@@ -4,27 +4,22 @@
 #include "jitpch.h"
 #include "opcode.h"
 
-//------------------------------------------------------------------------
-// fgEnsureFirstBBisScratch: Ensure that fgFirstBB is a scratch BasicBlock
+// Ensure that fgFirstBB is a scratch BasicBlock
 //
-// Returns:
-//   Nothing. May allocate a new block and alter the value of fgFirstBB.
+// This should be called before adding on-entry initialization code to
+// the method, to ensure that fgFirstBB is not part of a loop.
 //
-// Notes:
-//   This should be called before adding on-entry initialization code to
-//   the method, to ensure that fgFirstBB is not part of a loop.
+// Does nothing, if fgFirstBB is already a scratch BB. After calling this,
+// fgFirstBB may already contain code. Callers have to be careful
+// that they do not mess up the order of things added to this block and
+// inadvertently change semantics.
 //
-//   Does nothing, if fgFirstBB is already a scratch BB. After calling this,
-//   fgFirstBB may already contain code. Callers have to be careful
-//   that they do not mess up the order of things added to this block and
-//   inadvertently change semantics.
+// We maintain the invariant that a scratch BB ends with BBJ_NONE or
+// BBJ_ALWAYS, so that when adding independent bits of initialization,
+// callers can generally append to the fgFirstBB block without worring
+// about what code is there already.
 //
-//   We maintain the invariant that a scratch BB ends with BBJ_NONE or
-//   BBJ_ALWAYS, so that when adding independent bits of initialization,
-//   callers can generally append to the fgFirstBB block without worring
-//   about what code is there already.
-//
-//   Can be called at any time, and can be called multiple times.
+// Can be called at any time, and can be called multiple times.
 //
 void Compiler::fgEnsureFirstBBisScratch()
 {
@@ -126,15 +121,10 @@ void Compiler::fgRemoveReturnBlock(BasicBlock* block)
     }
 }
 
-/*****************************************************************************
- * fgChangeSwitchBlock:
- *
- * We have a BBJ_SWITCH jump at 'oldSwitchBlock' and we want to move this
- * switch jump over to 'newSwitchBlock'.  All of the blocks that are jumped
- * to from jumpTab[] need to have their predecessor lists updated by removing
- * the 'oldSwitchBlock' and adding 'newSwitchBlock'.
- */
-
+// We have a BBJ_SWITCH jump at 'oldSwitchBlock' and we want to move this
+// switch jump over to 'newSwitchBlock'.  All of the blocks that are jumped
+// to from jumpTab[] need to have their predecessor lists updated by removing
+// the 'oldSwitchBlock' and adding 'newSwitchBlock'.
 void Compiler::fgChangeSwitchBlock(BasicBlock* oldSwitchBlock, BasicBlock* newSwitchBlock)
 {
     noway_assert(oldSwitchBlock != nullptr);
@@ -390,20 +380,23 @@ BasicBlock* Compiler::fgFirstBlockOfHandler(const BasicBlock* block)
     return ehGetDsc(block->getHndIndex())->ebdHndBeg;
 }
 
-void Compiler::fgInitBBLookup()
+//
+// Flow graph IL import functions
+//
+void Compiler::impInitBBLookup()
 {
     BasicBlock** blocks = new (this, CMK_BasicBlock) BasicBlock*[fgBBcount];
-    fgBBs               = blocks;
+    impLookupBBTable    = blocks;
 
     for (BasicBlock* const block : Blocks())
     {
         *blocks++ = block;
     }
 
-    noway_assert(blocks == fgBBs + fgBBcount);
+    noway_assert(blocks == impLookupBBTable + fgBBcount);
 }
 
-BasicBlock* Compiler::fgLookupBB(unsigned offs)
+BasicBlock* Compiler::impLookupBB(unsigned offs)
 {
     unsigned lo = 0;
     unsigned hi = fgBBcount - 1;
@@ -417,7 +410,7 @@ BasicBlock* Compiler::fgLookupBB(unsigned offs)
         }
 
         unsigned    mid   = (lo + hi) / 2;
-        BasicBlock* block = fgBBs[mid];
+        BasicBlock* block = impLookupBBTable[mid];
 
         // We introduce internal blocks for BBJ_CALLFINALLY. Skip over these.
         while ((block->bbFlags & BBF_INTERNAL) != 0)
@@ -462,20 +455,12 @@ BasicBlock* Compiler::fgLookupBB(unsigned offs)
     BADCODE3("block starts outside the method or in the middle of an instruction: ", "0x%04X", offs);
 }
 
-//------------------------------------------------------------------------
-// FgStack: simple stack model for the inlinee's evaluation stack.
-//
+// Simple stack model for the inlinee's evaluation stack.
 // Model the inputs available to various operations in the inline body.
 // Tracks constants, arguments, array lengths.
-
 class FgStack
 {
 public:
-    FgStack() : slot0(SLOT_INVALID), slot1(SLOT_INVALID), depth(0)
-    {
-        // Empty
-    }
-
     enum FgSlot
     {
         SLOT_INVALID  = UINT_MAX,
@@ -485,6 +470,12 @@ public:
         SLOT_ARGUMENT = 3
     };
 
+private:
+    FgSlot   slot0 = SLOT_INVALID;
+    FgSlot   slot1 = SLOT_INVALID;
+    unsigned depth = 0;
+
+public:
     void Clear()
     {
         depth = 0;
@@ -588,11 +579,6 @@ public:
             depth++;
         }
     }
-
-private:
-    FgSlot   slot0;
-    FgSlot   slot1;
-    unsigned depth;
 };
 
 void Compiler::impResolveToken(const uint8_t* addr, CORINFO_RESOLVED_TOKEN* resolvedToken, CorInfoTokenKind kind)
@@ -606,24 +592,17 @@ void Compiler::impResolveToken(const uint8_t* addr, CORINFO_RESOLVED_TOKEN* reso
     info.compCompHnd->resolveToken(resolvedToken);
 }
 
-//------------------------------------------------------------------------
-// fgFindJumpTargets: walk the IL stream, determining jump target offsets
+// Walk the IL stream, determining branch target offsets
+// inlining or prejitting the root, this method also makes
+// observations about the method that factor into inline.
 //
-// Arguments:
-//    jumpTarget - [OUT] bit vector for flagging jump targets
+// May throw an exception if the IL is malformed.
 //
-// Notes:
-//    If inlining or prejitting the root, this method also makes
-//    various observations about the method that factor into inline
-//    decisions.
+// jumpTarget[N] is set to 1 if IL offset N is a jump target in the method.
 //
-//    May throw an exception if the IL is malformed.
-//
-//    jumpTarget[N] is set to 1 if IL offset N is a jump target in the method.
-//
-//    Also sets lvAddrExposed and lvHasILStoreOp, ilHasMultipleILStoreOp in LclVarDsc.
+// Also sets lvAddrExposed and lvHasILStoreOp, ilHasMultipleILStoreOp in LclVarDsc.
 
-ILLabelSet Compiler::fgFindJumpTargets(ILStats* ilStats)
+ILLabelSet Compiler::impFindBranchTargets(ILStats* ilStats)
 {
     const IL_OFFSET codeSize     = info.compILCodeSize;
     InlineResult*   inlineResult = compInlineResult;
@@ -1072,7 +1051,7 @@ ILLabelSet Compiler::fgFindJumpTargets(ILStats* ilStats)
                 case CEE_CGT_UN:
                 case CEE_CLT:
                 case CEE_CLT_UN:
-                    fgObserveInlineConstants(opcode, pushedStack, inlineInfo);
+                    impObserveInlineConstants(opcode, pushedStack, inlineInfo);
                     break;
                 default:
                     break;
@@ -1209,7 +1188,7 @@ ILLabelSet Compiler::fgFindJumpTargets(ILStats* ilStats)
             {
                 if ((opcode != CEE_BR_S) && (opcode != CEE_BR))
                 {
-                    fgObserveInlineConstants(opcode, pushedStack, inlineInfo);
+                    impObserveInlineConstants(opcode, pushedStack, inlineInfo);
                 }
 
                 break;
@@ -1782,7 +1761,7 @@ ILLabelSet Compiler::fgFindJumpTargets(ILStats* ilStats)
 // change. The original this (info.compThisArg) then remains unmodified
 // in the method. phAddInternal is responsible for adding the code to copy
 // the initial this into the temp.
-void Compiler::fgAdjustForAddressTakenOrStoredThis()
+void Compiler::impAdjustForAddressTakenOrStoredThis()
 {
     assert(!compIsForInlining());
 
@@ -1815,24 +1794,17 @@ void Compiler::fgAdjustForAddressTakenOrStoredThis()
     }
 }
 
-//------------------------------------------------------------------------
-// fgObserveInlineConstants: look for operations that might get optimized
-//   if this method were to be inlined, and report these to the inliner.
+// Look for operations that might get optimized if this method were
+// to be inlined, and report these to the inliner.
 //
-// Arguments:
-//    opcode     -- MSIL opcode under consideration
-//    stack      -- abstract stack model at this point in the IL
-//    isInlining -- true if we're inlining (vs compiling a prejit root)
+// Currently only invoked on compare and branch opcodes.
 //
-// Notes:
-//    Currently only invoked on compare and branch opcodes.
+// If we're inlining we also look at the argument values supplied by
+// the caller at this call site.
 //
-//    If we're inlining we also look at the argument values supplied by
-//    the caller at this call site.
-//
-//    The crude stack model may overestimate stack depth.
+// The crude stack model may overestimate stack depth.
 
-void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, InlineInfo* inlineInfo) const
+void Compiler::impObserveInlineConstants(OPCODE opcode, const FgStack& stack, InlineInfo* inlineInfo) const
 {
     // We should be able to record inline observations.
     assert(compInlineResult != nullptr);
@@ -1917,15 +1889,9 @@ void Compiler::fgObserveInlineConstants(OPCODE opcode, const FgStack& stack, Inl
     }
 }
 
-//------------------------------------------------------------------------
-// fgMarkBackwardJump: mark blocks indicating there is a jump backwards in
-//   IL, from a higher to lower IL offset.
-//
-// Arguments:
-//   targetBlock -- target of the jump
-//   sourceBlock -- source of the jump
-
-void Compiler::fgMarkBackwardJump(BasicBlock* targetBlock, BasicBlock* sourceBlock)
+// Mark blocks indicating there is a jump backwards in
+// IL, from a higher to lower IL offset.
+void Compiler::impMarkBackwardJump(BasicBlock* targetBlock, BasicBlock* sourceBlock)
 {
     assert(targetBlock->bbNum <= sourceBlock->bbNum);
 
@@ -1941,9 +1907,9 @@ void Compiler::fgMarkBackwardJump(BasicBlock* targetBlock, BasicBlock* sourceBlo
     targetBlock->bbFlags |= BBF_BACKWARD_JUMP_TARGET;
 }
 
-void Compiler::fgLinkBasicBlocks()
+void Compiler::impLinkBasicBlocks()
 {
-    fgInitBBLookup();
+    impInitBBLookup();
 
     // First block is always reachable
     fgFirstBB->bbRefs = 1;
@@ -1955,12 +1921,12 @@ void Compiler::fgLinkBasicBlocks()
         case BBJ_COND:
         case BBJ_ALWAYS:
         case BBJ_LEAVE:
-            block->bbJumpDest = fgLookupBB(block->bbJumpOffs);
+            block->bbJumpDest = impLookupBB(block->bbJumpOffs);
             block->bbJumpDest->bbRefs++;
 
             if (block->bbJumpDest->bbNum <= block->bbNum)
             {
-                fgMarkBackwardJump(block->bbJumpDest, block);
+                impMarkBackwardJump(block->bbJumpDest, block);
             }
 
             if (block->bbJumpKind != BBJ_COND)
@@ -1985,13 +1951,13 @@ void Compiler::fgLinkBasicBlocks()
 
             for (unsigned i = 0; i < count; i++)
             {
-                BasicBlock* target = fgLookupBB(static_cast<unsigned>(reinterpret_cast<size_t>(targets[i])));
+                BasicBlock* target = impLookupBB(static_cast<unsigned>(reinterpret_cast<size_t>(targets[i])));
                 target->bbRefs++;
                 targets[i] = target;
 
                 if (target->bbNum <= block->bbNum)
                 {
-                    fgMarkBackwardJump(target, block);
+                    impMarkBackwardJump(target, block);
                 }
             }
 
@@ -2018,9 +1984,9 @@ void Compiler::fgLinkBasicBlocks()
 //
 // Returns the number of return blocks (BBJ_RETURN) in the method (may be zero).
 //
-unsigned Compiler::fgMakeBasicBlocks(ILLabelSet jumpTargets)
+unsigned Compiler::impMakeBasicBlocks(ILLabelSet jumpTargets)
 {
-    DBEXEC(verbose, dmpILJumpTargets(jumpTargets);)
+    DBEXEC(verbose, impDumpILBranchTargets(jumpTargets);)
 
     // Keep track of where we are in the scope lists, as we will also
     // create blocks at scope boundaries.
@@ -2154,7 +2120,7 @@ unsigned Compiler::fgMakeBasicBlocks(ILLabelSet jumpTargets)
                 int distance = getI4LittleEndian(codeAddr);
                 codeAddr += 4;
 
-                // Store the offset in the pointer. We change these in fgLinkBasicBlocks.
+                // Store the offset in the pointer. We change these in impLinkBasicBlocks.
                 targetTable[i] = reinterpret_cast<BasicBlock*>(static_cast<size_t>(fallThroughOffset + distance));
             }
 
@@ -2314,13 +2280,13 @@ unsigned Compiler::fgMakeBasicBlocks(ILLabelSet jumpTargets)
 
     noway_assert(codeAddr == codeEnd);
 
-    fgLinkBasicBlocks();
+    impLinkBasicBlocks();
 
     return retBlocks;
 }
 
 #ifdef DEBUG
-void Compiler::dmpILJumpTargets(ILLabelSet targets)
+void Compiler::impDumpILBranchTargets(ILLabelSet targets)
 {
     bool anyJumpTargets = false;
     printf("Jump targets:\n");
@@ -2341,20 +2307,20 @@ void Compiler::dmpILJumpTargets(ILLabelSet targets)
 }
 #endif
 
-void Compiler::compCreateBasicBlocks(ILStats& ilStats)
+void Compiler::impCreateBasicBlocks(ILStats& ilStats)
 {
     assert(!compIsForInlining());
 
-    JITDUMP("*************** In compCreateBasicBlocks() for %s\n", info.compFullName);
+    JITDUMP("*************** In impCreateBasicBlocks() for %s\n", info.compFullName);
 
     // Call this here so any dump printing it inspires doesn't appear in the bb table.
     INDEBUG(fgStressBBProf());
 
-    ILLabelSet jumpTargets = fgFindJumpTargets(&ilStats);
+    ILLabelSet jumpTargets = impFindBranchTargets(&ilStats);
 
     if (!info.compIsStatic)
     {
-        fgAdjustForAddressTakenOrStoredThis();
+        impAdjustForAddressTakenOrStoredThis();
     }
 
     // Now that we've seen the IL, set lvSingleDef for root method
@@ -2446,16 +2412,16 @@ void Compiler::compCreateBasicBlocks(ILStats& ilStats)
         }
     }
 
-    fgMakeBasicBlocks(jumpTargets);
+    impMakeBasicBlocks(jumpTargets);
 
     // If we are doing OSR, add an entry block that simply branches to the right IL offset.
     if (opts.IsOSR())
     {
         // Remember the original entry block in case this method is tail recursive.
-        fgEntryBB = fgLookupBB(0);
+        fgEntryBB = impLookupBB(0);
 
         assert(info.compILEntry >= 0);
-        BasicBlock* entry = fgLookupBB(info.compILEntry);
+        BasicBlock* entry = impLookupBB(info.compILEntry);
 
         fgEnsureFirstBBisScratch();
         fgFirstBB->bbJumpKind = BBJ_ALWAYS;
@@ -2466,16 +2432,16 @@ void Compiler::compCreateBasicBlocks(ILStats& ilStats)
                 entry->bbNum, info.compILEntry);
 
         // rebuild lookup table... should be able to avoid this by leaving room up front.
-        fgInitBBLookup();
+        impInitBBLookup();
     }
 
     if (info.compXcptnsCount != 0)
     {
-        compCreateEHTable();
+        impCreateEHTable();
     }
 }
 
-void Compiler::compCreateEHTable()
+void Compiler::impCreateEHTable()
 {
     if (info.compXcptnsCount > MAX_XCPTN_INDEX)
     {
@@ -2523,12 +2489,12 @@ void Compiler::compCreateEHTable()
         HBtab->ebdHndBegOffset = hndBegOff;
         HBtab->ebdHndEndOffset = hndEndOff;
 
-        /* Convert the various addresses to basic blocks */
+        // Convert the various addresses to basic blocks
 
-        BasicBlock* tryBegBB = fgLookupBB(tryBegOff);
-        BasicBlock* tryEndBB = tryEndOff < info.compILCodeSize ? fgLookupBB(tryEndOff)->bbPrev : fgLastBB;
-        BasicBlock* hndBegBB = fgLookupBB(hndBegOff);
-        BasicBlock* hndEndBB = hndEndOff < info.compILCodeSize ? fgLookupBB(hndEndOff)->bbPrev : fgLastBB;
+        BasicBlock* tryBegBB = impLookupBB(tryBegOff);
+        BasicBlock* tryEndBB = tryEndOff < info.compILCodeSize ? impLookupBB(tryEndOff)->bbPrev : fgLastBB;
+        BasicBlock* hndBegBB = impLookupBB(hndBegOff);
+        BasicBlock* hndEndBB = hndEndOff < info.compILCodeSize ? impLookupBB(hndEndOff)->bbPrev : fgLastBB;
         BasicBlock* filtBB   = nullptr;
         BasicBlock* block;
 
@@ -2542,7 +2508,7 @@ void Compiler::compCreateEHTable()
 
         if (clause.Flags & CORINFO_EH_CLAUSE_FILTER)
         {
-            filtBB = fgLookupBB(clause.FilterOffset);
+            filtBB = impLookupBB(clause.FilterOffset);
             filtBB->bbFlags |= BBF_DONT_REMOVE;
             filtBB->bbRefs++; // The first block of a filter gets an extra, "artificial" reference count.
             filtBB->bbCatchTyp = BBCT_FILTER;
@@ -2783,13 +2749,13 @@ void Compiler::compCreateEHTable()
     if (!opts.MinOpts())
 #endif
     {
-        fgCheckBasicBlockControlFlow();
+        impCheckBasicBlockControlFlow();
     }
 
 #ifdef DEBUG
     if (verbose)
     {
-        JITDUMP("*************** After compCreateBasicBlocks() has created the EH table\n");
+        JITDUMP("*************** After impCreateBasicBlocks() has created the EH table\n");
         fgDispHandlerTab();
     }
 
@@ -2801,12 +2767,9 @@ void Compiler::compCreateEHTable()
     fgNormalizeEH();
 }
 
-/*****************************************************************************
- * Check control flow constraints for well formed IL. Bail if any of the constraints
- * are violated.
- */
-
-void Compiler::fgCheckBasicBlockControlFlow()
+// Check control flow constraints for well formed IL. Bail if any of the constraints
+// are violated.
+void Compiler::impCheckBasicBlockControlFlow()
 {
     assert(!fgNormalizeEHDone); // These rules aren't quite correct after EH normalization has introduced new blocks
 
@@ -2822,27 +2785,19 @@ void Compiler::fgCheckBasicBlockControlFlow()
         switch (blk->bbJumpKind)
         {
         case BBJ_NONE: // block flows into the next one (no jump)
-
-            fgControlFlowPermitted(blk, blk->bbNext);
-
+            impControlFlowPermitted(blk, blk->bbNext);
             break;
 
         case BBJ_ALWAYS: // block does unconditional jump to target
-
-            fgControlFlowPermitted(blk, blk->bbJumpDest);
-
+            impControlFlowPermitted(blk, blk->bbJumpDest);
             break;
 
         case BBJ_COND: // block conditionally jumps to the target
-
-            fgControlFlowPermitted(blk, blk->bbNext);
-
-            fgControlFlowPermitted(blk, blk->bbJumpDest);
-
+            impControlFlowPermitted(blk, blk->bbNext);
+            impControlFlowPermitted(blk, blk->bbJumpDest);
             break;
 
         case BBJ_RETURN: // block ends with 'ret'
-
             if (blk->hasTryIndex() || blk->hasHndIndex())
             {
                 BADCODE3("Return from a protected block", ". Before offset %04X", blk->bbCodeOffsEnd);
@@ -2851,7 +2806,6 @@ void Compiler::fgCheckBasicBlockControlFlow()
 
         case BBJ_EHFINALLYRET:
         case BBJ_EHFILTERRET:
-
             if (!blk->hasHndIndex()) // must be part of a handler
             {
                 BADCODE3("Missing handler", ". Before offset %04X", blk->bbCodeOffsEnd);
@@ -2883,20 +2837,20 @@ void Compiler::fgCheckBasicBlockControlFlow()
             break;
 
         case BBJ_THROW: // block ends with 'throw'
-            /* throw is permitted from every BB, so nothing to check */
-            /* importer makes sure that rethrow is done from a catch */
+            // throw is permitted from every BB, so nothing to check
+            // importer makes sure that rethrow is done from a catch
             break;
 
         case BBJ_LEAVE: // block always jumps to the target, maybe out of guarded
                         // region. Used temporarily until importing
-            fgControlFlowPermitted(blk, blk->bbJumpDest, true);
+            impControlFlowPermitted(blk, blk->bbJumpDest, true);
 
             break;
 
         case BBJ_SWITCH: // block ends with a switch statement
             for (BasicBlock* const bTarget : blk->SwitchTargets())
             {
-                fgControlFlowPermitted(blk, bTarget);
+                impControlFlowPermitted(blk, bTarget);
             }
             break;
 
@@ -2909,12 +2863,9 @@ void Compiler::fgCheckBasicBlockControlFlow()
     }
 }
 
-/****************************************************************************
- * Check that the leave from the block is legal.
- * Consider removing this check here if we  can do it cheaply during importing
- */
-
-void Compiler::fgControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, bool isLeave)
+// Check that the leave from the block is legal.
+// Consider removing this check here if we  can do it cheaply during importing
+void Compiler::impControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, bool isLeave)
 {
     assert(!fgNormalizeEHDone); // These rules aren't quite correct after EH normalization has introduced new blocks
 
@@ -3061,7 +3012,7 @@ void Compiler::fgControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, b
                         /* The common case where leave is to the corresponding try */
                         if (ehDsc->ebdIsSameTry(this, blkDest->getTryIndex()) ||
                             /* Also allowed is a leave to the start of a try which starts in the handler's try */
-                            fgFlowToFirstBlockOfInnerTry(ehDsc->ebdTryBeg, blkDest, false))
+                            impFlowToFirstBlockOfInnerTry(ehDsc->ebdTryBeg, blkDest, false))
                         {
                             bValidJumpToTry = true;
                         }
@@ -3141,7 +3092,7 @@ void Compiler::fgControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, b
         else if (jitIsBetween(destTryBeg, srcTryBeg, srcTryEnd))
         {
             // check that the dest Try is first instruction of an inner try
-            if (!fgFlowToFirstBlockOfInnerTry(blkSrc, blkDest, false))
+            if (!impFlowToFirstBlockOfInnerTry(blkSrc, blkDest, false))
             {
                 BADCODE3("control flow into middle of try", ". Before offset %04X", blkSrc->bbCodeOffsEnd);
             }
@@ -3151,7 +3102,7 @@ void Compiler::fgControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, b
             if (isLeave)
             {
                 // check that the dest Try is first instruction of an inner try sibling
-                if (!fgFlowToFirstBlockOfInnerTry(blkSrc, blkDest, true))
+                if (!impFlowToFirstBlockOfInnerTry(blkSrc, blkDest, true))
                 {
                     BADCODE3("illegal leave into middle of try", ". Before offset %04X", blkSrc->bbCodeOffsEnd);
                 }
@@ -3164,12 +3115,9 @@ void Compiler::fgControlFlowPermitted(BasicBlock* blkSrc, BasicBlock* blkDest, b
     }
 }
 
-/*****************************************************************************
- *  Check that blkDest is the first block of an inner try or a sibling
- *    with no intervening trys in between
- */
-
-bool Compiler::fgFlowToFirstBlockOfInnerTry(BasicBlock* blkSrc, BasicBlock* blkDest, bool sibling)
+// Check that blkDest is the first block of an inner try or a sibling
+// with no intervening trys in between
+bool Compiler::impFlowToFirstBlockOfInnerTry(BasicBlock* blkSrc, BasicBlock* blkDest, bool sibling)
 {
     assert(!fgNormalizeEHDone); // These rules aren't quite correct after EH normalization has introduced new blocks
 
@@ -3223,12 +3171,13 @@ bool Compiler::fgFlowToFirstBlockOfInnerTry(BasicBlock* blkSrc, BasicBlock* blkD
     return true;
 }
 
-/*****************************************************************************
- *  Returns the handler nesting level of the block.
- *  *pFinallyNesting is set to the nesting level of the inner-most
- *  finally-protected try the block is in.
- */
+//
+// End flow graph IL import functions
+//
 
+// Returns the handler nesting level of the block.
+// *pFinallyNesting is set to the nesting level of the inner-most
+// finally-protected try the block is in.
 unsigned Compiler::fgGetNestingLevel(BasicBlock* block, unsigned* pFinallyNesting)
 {
     unsigned  curNesting = 0;            // How many handlers is the block in
@@ -3600,7 +3549,6 @@ BasicBlock* Compiler::fgSplitEdge(BasicBlock* curr, BasicBlock* succ)
 // Removes the block from the bbPrev/bbNext chain
 // Updates fgFirstBB and fgLastBB if necessary
 // Does not update fgFirstFuncletBB or fgFirstColdBlock (fgUnlinkRange does)
-
 void Compiler::fgUnlinkBlock(BasicBlock* block)
 {
     if (block->bbPrev)
@@ -3633,13 +3581,8 @@ void Compiler::fgUnlinkBlock(BasicBlock* block)
     }
 }
 
-/*****************************************************************************************************
- *
- *  Function called to unlink basic block range [bBeg .. bEnd] from the basic block list.
- *
- *  'bBeg' can't be the first block.
- */
-
+// Function called to unlink basic block range [bBeg .. bEnd] from the basic block list.
+// 'bBeg' can't be the first block.
 void Compiler::fgUnlinkRange(BasicBlock* bBeg, BasicBlock* bEnd)
 {
     assert(bBeg != nullptr);
@@ -4039,11 +3982,7 @@ void Compiler::fgRemoveBlock(BasicBlock* block, bool unreachable)
     }
 }
 
-/*****************************************************************************
- *
- *  Function called to connect to block that previously had a fall through
- */
-
+// Function called to connect to block that previously had a fall through
 BasicBlock* Compiler::fgConnectFallThrough(BasicBlock* bSrc, BasicBlock* bDst)
 {
     BasicBlock* jmpBlk = nullptr;
@@ -4294,13 +4233,10 @@ bool Compiler::fgRenumberBlocks()
     return renumbered || newMaxBBNum;
 }
 
-/*****************************************************************************
- *
- *  Is the BasicBlock bJump a forward branch?
- *   Optionally bSrc can be supplied to indicate that
- *   bJump must be forward with respect to bSrc
- */
-bool Compiler::fgIsForwardBranch(BasicBlock* bJump, BasicBlock* bSrc /* = NULL */)
+// Is the BasicBlock bJump a forward branch?
+// Optionally bSrc can be supplied to indicate that
+// bJump must be forward with respect to bSrc
+bool Compiler::fgIsForwardBranch(BasicBlock* bJump, BasicBlock* bSrc)
 {
     bool result = false;
 
@@ -4329,25 +4265,17 @@ bool Compiler::fgIsForwardBranch(BasicBlock* bJump, BasicBlock* bSrc /* = NULL *
     return result;
 }
 
-/*****************************************************************************
- *
- *  Returns true if it is allowable (based upon the EH regions)
- *  to place block bAfter immediately after bBefore. It is allowable
- *  if the 'bBefore' and 'bAfter' blocks are in the exact same EH region.
- */
-
+// Returns true if it is allowable (based upon the EH regions)
+// to place block bAfter immediately after bBefore. It is allowable
+// if the 'bBefore' and 'bAfter' blocks are in the exact same EH region.
 bool Compiler::fgEhAllowsMoveBlock(BasicBlock* bBefore, BasicBlock* bAfter)
 {
     return BasicBlock::sameEHRegion(bBefore, bAfter);
 }
 
-/*****************************************************************************
- *
- *  Function called to move the range of blocks [bStart .. bEnd].
- *  The blocks are placed immediately after the insertAfterBlk.
- *  fgFirstFuncletBB is not updated; that is the responsibility of the caller, if necessary.
- */
-
+// Function called to move the range of blocks [bStart .. bEnd].
+// The blocks are placed immediately after the insertAfterBlk.
+// fgFirstFuncletBB is not updated; that is the responsibility of the caller, if necessary.
 void Compiler::fgMoveBlocksAfter(BasicBlock* bStart, BasicBlock* bEnd, BasicBlock* insertAfterBlk)
 {
     /* We have decided to insert the block(s) after 'insertAfterBlk' */
@@ -4374,19 +4302,14 @@ void Compiler::fgMoveBlocksAfter(BasicBlock* bStart, BasicBlock* bEnd, BasicBloc
     }
 }
 
-/*****************************************************************************
- *
- *  Function called to relocate a single range to the end of the method.
- *  Only an entire consecutive region can be moved and it will be kept together.
- *  Except for the first block, the range cannot have any blocks that jump into or out of the region.
- *  When successful we return the bLast block which is the last block that we relocated.
- *  When unsuccessful we return NULL.
-
-    =============================================================
-    NOTE: This function can invalidate all pointers into the EH table, as well as change the size of the EH table!
-    =============================================================
- */
-
+// Function called to relocate a single range to the end of the method.
+// Only an entire consecutive region can be moved and it will be kept together.
+// Except for the first block, the range cannot have any blocks that jump into or out of the region.
+// When successful we return the bLast block which is the last block that we relocated.
+// When unsuccessful we return NULL.
+// =============================================================
+// NOTE: This function can invalidate all pointers into the EH table, as well as change the size of the EH table!
+// =============================================================
 BasicBlock* Compiler::fgRelocateEHRange(unsigned regionIndex, FG_RELOCATE_TYPE relocateType)
 {
     INDEBUG(const char* reason = "None";)
@@ -4750,11 +4673,6 @@ bool Compiler::fgMightHaveLoop()
     return false;
 }
 
-/*****************************************************************************
- *
- * Insert a BasicBlock before the given block.
- */
-
 BasicBlock* Compiler::fgNewBBbefore(BBjumpKinds jumpKind, BasicBlock* block, bool extendRegion)
 {
     // Create a new BasicBlock and chain it in
@@ -4788,11 +4706,6 @@ BasicBlock* Compiler::fgNewBBbefore(BBjumpKinds jumpKind, BasicBlock* block, boo
 
     return newBlk;
 }
-
-/*****************************************************************************
- *
- * Insert a BasicBlock after the given block.
- */
 
 BasicBlock* Compiler::fgNewBBafter(BBjumpKinds jumpKind, BasicBlock* block, bool extendRegion)
 {
@@ -4828,13 +4741,10 @@ BasicBlock* Compiler::fgNewBBafter(BBjumpKinds jumpKind, BasicBlock* block, bool
     return newBlk;
 }
 
-/*****************************************************************************
- *  Inserts basic block before existing basic block.
- *
- *  If insertBeforeBlk is in the funclet region, then newBlk will be in the funclet region.
- *  (If insertBeforeBlk is the first block of the funclet region, then 'newBlk' will be the
- *  new first block of the funclet region.)
- */
+// Inserts basic block before existing basic block.
+// If insertBeforeBlk is in the funclet region, then newBlk will be in the funclet region.
+// (If insertBeforeBlk is the first block of the funclet region, then 'newBlk' will be the
+// new first block of the funclet region.)
 void Compiler::fgInsertBBbefore(BasicBlock* insertBeforeBlk, BasicBlock* newBlk)
 {
     if (insertBeforeBlk->bbPrev)
@@ -4861,12 +4771,9 @@ void Compiler::fgInsertBBbefore(BasicBlock* insertBeforeBlk, BasicBlock* newBlk)
 #endif // FEATURE_EH_FUNCLETS
 }
 
-/*****************************************************************************
- *  Inserts basic block after existing basic block.
- *
- *  If insertBeforeBlk is in the funclet region, then newBlk will be in the funclet region.
- *  (It can't be used to insert a block as the first block of the funclet region).
- */
+// Inserts basic block after existing basic block.
+// If insertBeforeBlk is in the funclet region, then newBlk will be in the funclet region.
+// (It can't be used to insert a block as the first block of the funclet region).
 void Compiler::fgInsertBBafter(BasicBlock* insertAfterBlk, BasicBlock* newBlk)
 {
     newBlk->bbNext = insertAfterBlk->bbNext;
@@ -4945,7 +4852,6 @@ bool Compiler::fgIsBetterFallThrough(BasicBlock* bCur, BasicBlock* bAlt)
     return result;
 }
 
-//------------------------------------------------------------------------
 // Finds the block closest to endBlk in the range [startBlk..endBlk) after which a block can be
 // inserted easily. Note that endBlk cannot be returned; its predecessor is the last block that can
 // be returned. The new block will be put in an EH region described by the arguments regionIndex,
@@ -5320,14 +5226,13 @@ DONE:
 //
 // Return Value:
 //    The new block.
-
 BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind,
                                       unsigned    tryIndex,
                                       unsigned    hndIndex,
                                       BasicBlock* nearBlk,
-                                      bool        putInFilter /* = false */,
-                                      bool        runRarely /* = false */,
-                                      bool        insertAtEnd /* = false */)
+                                      bool        putInFilter,
+                                      bool        runRarely,
+                                      bool        insertAtEnd)
 {
     assert(tryIndex <= compHndBBtabCount);
     assert(hndIndex <= compHndBBtabCount);
@@ -5464,11 +5369,7 @@ _FoundAfterBlk:;
 //
 // Return Value:
 //    The new block.
-
-BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind,
-                                      BasicBlock* srcBlk,
-                                      bool        runRarely /* = false */,
-                                      bool        insertAtEnd /* = false */)
+BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind, BasicBlock* srcBlk, bool runRarely, bool insertAtEnd)
 {
     assert(srcBlk != nullptr);
 
@@ -5498,7 +5399,6 @@ BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind,
 //
 // Return Value:
 //    The new block.
-
 BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind)
 {
     return fgNewBBinRegion(jumpKind, 0, 0, nullptr, /* putInFilter */ false, /* runRarely */ false,
@@ -5523,7 +5423,6 @@ BasicBlock* Compiler::fgNewBBinRegion(BBjumpKinds jumpKind)
 //
 // Return Value:
 //    The new block.
-
 BasicBlock* Compiler::fgNewBBinRegionWorker(BBjumpKinds jumpKind,
                                             BasicBlock* afterBlk,
                                             unsigned    regionIndex,

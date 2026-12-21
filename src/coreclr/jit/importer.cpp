@@ -6981,7 +6981,7 @@ void Importer::SetupTailCall(GenTreeCall*            call,
         JITDUMP("\nFound recursive tail call. Mark " FMT_BB " to " FMT_BB " as having a backward branch.\n",
                 loopHead->bbNum, currentBlock->bbNum);
 
-        comp->fgMarkBackwardJump(loopHead, currentBlock);
+        comp->impMarkBackwardJump(loopHead, currentBlock);
     }
 }
 
@@ -7145,7 +7145,8 @@ void Importer::ImportLeave(BasicBlock* block)
     verCurrentState.esStackDepth = 0;
 
     assert(block->bbJumpKind == BBJ_LEAVE);
-    assert(comp->fgBBs == (BasicBlock**)0xCDCD || fgLookupBB(jmpAddr) != NULL); // should be a BB boundary
+    assert(comp->impLookupBBTable == (BasicBlock**)0xCDCD ||
+           comp->impLookupBB(jmpAddr) != nullptr); // should be a BB boundary
 
     BasicBlock* step         = nullptr;
     unsigned    encFinallies = 0; // Number of enclosing finallies.
@@ -7382,7 +7383,8 @@ void Importer::ImportLeave(BasicBlock* block)
     verCurrentState.esStackDepth = 0;
 
     assert(block->bbJumpKind == BBJ_LEAVE);
-    assert(comp->fgBBs == (BasicBlock**)0xCDCD || fgLookupBB(jmpAddr) != nullptr); // should be a BB boundary
+    assert(comp->impLookupBBTable == (BasicBlock**)0xCDCD ||
+           comp->impLookupBB(jmpAddr) != nullptr); // should be a BB boundary
 
     BasicBlock* step = nullptr;
 
@@ -7806,13 +7808,13 @@ void Importer::impResetLeaveBlock(BasicBlock* block, IL_OFFSET leaveOffset)
 #endif // FEATURE_EH_FUNCLETS
 
     block->bbJumpKind = BBJ_LEAVE;
-    fgInitBBLookup();
-    block->bbJumpDest = fgLookupBB(leaveOffset);
+    comp->impInitBBLookup();
+    block->bbJumpDest = comp->impLookupBB(leaveOffset);
 
     // We will leave the BBJ_ALWAYS block we introduced. When it's reimported
     // the BBJ_ALWAYS block will be unreachable, and will be removed after. The
     // reason we don't want to remove the block at this point is that if we call
-    // fgInitBBLookup() again we will do it wrong as the BBJ_ALWAYS block won't be
+    // impInitBBLookup again we will do it wrong as the BBJ_ALWAYS block won't be
     // added and the linked list length will be different than fgBBcount.
 }
 
@@ -12126,7 +12128,7 @@ void Importer::ImportCall(const uint8_t*          codeAddr,
     if (compIsForInlining())
     {
         assert(!compDonotInline());
-        // We rule out inlinees with explicit tail calls in fgMakeBasicBlocks.
+        // We rule out inlinees with explicit tail calls in impMakeBasicBlocks.
         assert((prefixFlags & PREFIX_TAILCALL_EXPLICIT) == 0);
     }
 #ifdef DEBUG
@@ -16108,16 +16110,6 @@ bool Importer::compTailCallStress()
     return comp->compTailCallStress();
 }
 #endif
-
-void Importer::fgInitBBLookup()
-{
-    comp->fgInitBBLookup();
-}
-
-BasicBlock* Importer::fgLookupBB(unsigned addr)
-{
-    return comp->fgLookupBB(addr);
-}
 
 BasicBlock* Importer::bbNewBasicBlock(BBjumpKinds jumpKind)
 {

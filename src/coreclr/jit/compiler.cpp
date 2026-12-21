@@ -2146,7 +2146,7 @@ CorJitResult Compiler::compCompileHelper(void** nativeCode, uint32_t* nativeCode
     if (!opts.IsJitFlagSet(JitFlags::JIT_FLAG_PREJIT))
     {
         // We are jitting the root method.
-        compCreateBasicBlocks(ilStats);
+        impCreateBasicBlocks(ilStats);
     }
     else
     {
@@ -2161,14 +2161,14 @@ CorJitResult Compiler::compCompileHelper(void** nativeCode, uint32_t* nativeCode
         impCanInlineIL(methodHnd, info.compMethodInfo, info.compFlags, &prejitResult);
 
         // Temporarily install the prejitResult as the
-        // compInlineResult so it's available to fgFindJumpTargets
+        // compInlineResult so it's available to impFindBranchTargets
         // and can accumulate more observations as the IL is
         // scanned.
         //
         // We don't pass prejitResult in as a parameter to avoid
         // potential aliasing confusion -- the other call to
         // compCreateBasicBlocksmay have set up compInlineResult and
-        // the code in fgFindJumpTargets references that data
+        // the code in impFindBranchTargets references that data
         // member extensively.
         assert(compInlineResult == nullptr);
         assert(impInlineInfo == nullptr);
@@ -2179,7 +2179,7 @@ CorJitResult Compiler::compCompileHelper(void** nativeCode, uint32_t* nativeCode
         //
         // This will also update the status of this method as
         // an inline candidate.
-        compCreateBasicBlocks(ilStats);
+        impCreateBasicBlocks(ilStats);
 
         // Undo the temporary setup.
         assert(compInlineResult == &prejitResult);
