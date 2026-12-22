@@ -1554,12 +1554,6 @@ public:
     bool bbInCatchHandlerILRange(BasicBlock* block);
     bool bbInFilterILRange(BasicBlock* block);
     uint16_t bbFindInnermostCommonTryRegion(BasicBlock* block1, BasicBlock* block2);
-#ifdef DEBUG
-    void fgVerifyHandlerTab();
-#endif
-
-    void fgComputeCheapPreds();
-    void fgRemovePreds();
 
     void setNeedsGSSecurityCookie();
 
@@ -2105,7 +2099,6 @@ public:
 #ifdef DEBUG
     void fgDispBasicBlocks(BasicBlock* firstBlock, BasicBlock* lastBlock, bool dumpTrees);
     void fgDispBasicBlocks(bool dumpTrees = false);
-    void fgDispHandlerTab();
 #endif
 
     void GetVMCallInfo(CORINFO_RESOLVED_TOKEN* resolvedToken,
@@ -2176,9 +2169,6 @@ public:
     LclVarDsc* lvaNewTemp(ClassLayout* layout, bool shortLifetime DEBUGARG(const char* reason));
     LclVarDsc* lvaNewTemp(CORINFO_CLASS_HANDLE classHandle, bool shortLifetime DEBUGARG(const char* reason));
     LclVarDsc* lvaNewTemp(GenTree* tree, bool shortLifetime DEBUGARG(const char* reason));
-    void lvaSetAddressExposed(LclVarDsc* lcl);
-    bool lvaHaveManyLocals() const;
-    bool fgVarNeedsExplicitZeroInit(LclVarDsc* lcl, bool blockIsInLoop, bool blockIsReturn);
 
     GenTree* gtNewConstLookupTree(void* value, void* pValue, HandleKind handleKind, void* compileTimeHandle);
     GenTree* gtNewIconEmbModHndNode(CORINFO_MODULE_HANDLE modHnd);
@@ -2268,9 +2258,6 @@ public:
     GenTreeCall* fgOptimizeDelegateConstructor(GenTreeCall*            call,
                                                CORINFO_CONTEXT_HANDLE* exactContextHnd,
                                                CORINFO_RESOLVED_TOKEN* ldftnToken);
-
-    LclVarDsc* inlGetInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum);
-    bool inlImportReturn(InlineInfo* inlineInfo, GenTree* op, CORINFO_CLASS_HANDLE retClsHnd);
 };
 
 struct ThrowHelperBlock
@@ -3434,10 +3421,7 @@ private:
     bool impHasAddressTakenLocals(GenTree* tree);
 
     // STATIC inlining decision based on the IL code.
-    void impCanInlineIL(CORINFO_METHOD_HANDLE fncHandle,
-                        CORINFO_METHOD_INFO*  methInfo,
-                        uint32_t              methAttr,
-                        InlineResult*         inlineResult);
+    void impCanInlineIL(CORINFO_METHOD_INFO* methInfo, uint32_t methAttr, InlineResult* inlineResult);
 
     bool impTailCallRetTypeCompatible(GenTreeCall* call, bool allowWidening) const;
 
@@ -3720,7 +3704,7 @@ public:
     bool lvaIsNeverZeroInitializedInProlog(LclVarDsc* lcl);
 
     // Returns "true" if the variable needs explicit zero initialization.
-    inline bool fgVarNeedsExplicitZeroInit(LclVarDsc* lcl, bool bbInALoop, bool bbIsReturn);
+    bool fgVarNeedsExplicitZeroInit(LclVarDsc* lcl, bool bbInALoop, bool bbIsReturn);
 
     // The value numbers for this compilation.
     ValueNumStore* vnStore = nullptr;

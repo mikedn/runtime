@@ -2441,7 +2441,7 @@ GenTree* Importer::impIntrinsic(CORINFO_CALL_INFO*      callInfo,
 #ifdef TARGET_64BIT
         case CORINFO_INTRINSIC_StubHelpers_GetStubContextAddr:
             noway_assert(comp->lvaStubArgumentVar != BAD_VAR_NUM);
-            lvaSetAddressExposed(comp->lvaGetDesc(comp->lvaStubArgumentVar));
+            comp->lvaSetAddressExposed(comp->lvaGetDesc(comp->lvaStubArgumentVar));
             return comp->gtNewLclAddr(comp->lvaGetDesc(comp->lvaStubArgumentVar), TYP_I_IMPL);
 #endif
         default:
@@ -7130,9 +7130,9 @@ void Importer::ImportLeave(BasicBlock* block)
     {
         printf("\nBefore import CEE_LEAVE:\n");
         fgDispBasicBlocks();
-        fgDispHandlerTab();
+        comp->fgDispHandlerTab();
     }
-#endif // DEBUG
+#endif
 
     bool        invalidatePreds = false; // If we create new blocks, invalidate the predecessor lists (if created)
     unsigned    blkAddr         = block->bbCodeOffs;
@@ -7343,19 +7343,19 @@ void Importer::ImportLeave(BasicBlock* block)
     if (invalidatePreds && comp->fgComputePredsDone)
     {
         JITDUMP("\n**** impImportLeave - Removing preds after creating new blocks\n");
-        fgRemovePreds();
+        comp->fgRemovePreds();
     }
 
 #ifdef DEBUG
-    fgVerifyHandlerTab();
+    comp->fgVerifyHandlerTab();
 
     if (verbose)
     {
         printf("\nAfter import CEE_LEAVE:\n");
         fgDispBasicBlocks();
-        fgDispHandlerTab();
+        comp->fgDispHandlerTab();
     }
-#endif // DEBUG
+#endif
 }
 
 #else // FEATURE_EH_FUNCLETS
@@ -7367,10 +7367,10 @@ void Importer::ImportLeave(BasicBlock* block)
     {
         printf("\nBefore import CEE_LEAVE in " FMT_BB " (targetting " FMT_BB "):\n", block->bbNum,
                block->bbJumpDest->bbNum);
-        fgDispBasicBlocks();
-        fgDispHandlerTab();
+        comp->fgDispBasicBlocks();
+        comp->fgDispHandlerTab();
     }
-#endif // DEBUG
+#endif
 
     bool        invalidatePreds = false; // If we create new blocks, invalidate the predecessor lists (if created)
     unsigned    blkAddr         = block->bbCodeOffs;
@@ -7737,19 +7737,19 @@ void Importer::ImportLeave(BasicBlock* block)
     if (invalidatePreds && comp->fgComputePredsDone)
     {
         JITDUMP("\n**** impImportLeave - Removing preds after creating new blocks\n");
-        fgRemovePreds();
+        comp->fgRemovePreds();
     }
 
 #ifdef DEBUG
-    fgVerifyHandlerTab();
+    comp->fgVerifyHandlerTab();
 
     if (verbose)
     {
         printf("\nAfter import CEE_LEAVE:\n");
-        fgDispBasicBlocks();
-        fgDispHandlerTab();
+        comp->fgDispBasicBlocks();
+        comp->fgDispHandlerTab();
     }
-#endif // DEBUG
+#endif
 }
 
 #endif // FEATURE_EH_FUNCLETS
@@ -8166,7 +8166,7 @@ GenTree* Importer::ImportClassCast(GenTree*                obj,
         // not worth the code expansion if jitting fast or in a rarely run block
         shouldExpandInline = false;
     }
-    else if (obj->HasAnySideEffect(GTF_GLOB_EFFECT) && lvaHaveManyLocals())
+    else if (obj->HasAnySideEffect(GTF_GLOB_EFFECT) && comp->lvaHaveManyLocals())
     {
         // not worth creating an untracked local variable
         shouldExpandInline = false;
@@ -8660,7 +8660,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
-                lcl    = inlGetInlineeLocal(impInlineInfo, ilLocNum);
+                lcl    = comp->inlGetInlineeLocal(impInlineInfo, ilLocNum);
                 lclTyp = lcl->GetType();
             }
             else
@@ -8853,7 +8853,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                     return;
                 }
 
-                LclVarDsc* lcl = inlGetInlineeLocal(impInlineInfo, ilLocNum);
+                LclVarDsc* lcl = comp->inlGetInlineeLocal(impInlineInfo, ilLocNum);
 
                 op1 = comp->gtNewLclAddr(lcl, TYP_BYREF);
                 goto PUSH_ADRVAR;
@@ -11724,7 +11724,7 @@ void Importer::ImportNewObj(const uint8_t* codeAddr, int prefixFlags, BasicBlock
         bool bbIsReturn = (block->bbJumpKind == BBJ_RETURN) &&
                           (!compIsForInlining() || (impInlineInfo->iciBlock->bbJumpKind == BBJ_RETURN));
 
-        if (fgVarNeedsExplicitZeroInit(lcl, bbInALoop, bbIsReturn))
+        if (comp->fgVarNeedsExplicitZeroInit(lcl, bbInALoop, bbIsReturn))
         {
             SpillNoneAppendTree(comp->gtNewLclStore(lcl, lcl->GetType(), varTypeIsStruct(lcl->GetType())
                                                                              ? comp->gtNewIconNode(0)
@@ -12324,7 +12324,7 @@ void Importer::ImportLdLoc(unsigned ilLocNum)
             return;
         }
 
-        lcl = inlGetInlineeLocal(impInlineInfo, ilLocNum);
+        lcl = comp->inlGetInlineeLocal(impInlineInfo, ilLocNum);
     }
     else
     {
@@ -12367,7 +12367,7 @@ bool Importer::InlineRet()
     // inlinee's stack should be empty now.
     assert(verCurrentState.esStackDepth == 0);
 
-    return inlImportReturn(impInlineInfo, op2, retClsHnd);
+    return comp->inlImportReturn(*this, impInlineInfo, op2, retClsHnd);
 }
 
 void Importer::ImportRet(INDEBUG(bool isTailcall))
@@ -12551,7 +12551,7 @@ void Importer::ImportSingleBlockMethod(BasicBlock* block)
 
     if (comp->fgCheapPredsValid)
     {
-        fgRemovePreds();
+        comp->fgRemovePreds();
     }
 }
 
@@ -12951,7 +12951,7 @@ void Importer::impWalkSpillCliqueFromPred(BasicBlock* block, SpillCliqueWalker* 
 {
     if (!comp->fgCheapPredsValid)
     {
-        fgComputeCheapPreds();
+        comp->fgComputeCheapPreds();
     }
 
     BlockListNode* succCliqueToDo = nullptr;
@@ -13369,7 +13369,7 @@ void Importer::Import()
 
     if (comp->fgCheapPredsValid)
     {
-        fgRemovePreds();
+        comp->fgRemovePreds();
     }
 }
 
@@ -13681,10 +13681,7 @@ void Compiler::impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, I
 // It should not make any inlining decision based on the context.
 // If forceInline is true, then the inlining decision should not depend on
 // performance heuristics (code size, etc.).
-void Compiler::impCanInlineIL(CORINFO_METHOD_HANDLE fncHandle,
-                              CORINFO_METHOD_INFO*  methInfo,
-                              uint32_t              methAttr,
-                              InlineResult*         inlineResult)
+void Compiler::impCanInlineIL(CORINFO_METHOD_INFO* methInfo, uint32_t methAttr, InlineResult* inlineResult)
 {
     unsigned codeSize = methInfo->ILCodeSize;
 
@@ -13813,7 +13810,7 @@ InlineCandidateInfo* Importer::CheckCanInline(GenTreeCall*           call,
             // Profile data allows us to avoid early "too many IL bytes" outs.
             param->result->NoteBool(InlineObservation::CALLSITE_HAS_PROFILE, comp->fgHaveSufficientProfileData());
 
-            comp->impCanInlineIL(param->fncHandle, &methInfo, param->methAttr, param->result);
+            comp->impCanInlineIL(&methInfo, param->methAttr, param->result);
 
             if (param->result->IsFailure())
             {
@@ -16187,23 +16184,6 @@ uint16_t Importer::bbFindInnermostCommonTryRegion(BasicBlock* block1, BasicBlock
     return comp->bbFindInnermostCommonTryRegion(block1, block2);
 }
 
-#ifdef DEBUG
-void Importer::fgVerifyHandlerTab()
-{
-    comp->fgVerifyHandlerTab();
-}
-#endif
-
-void Importer::fgComputeCheapPreds()
-{
-    comp->fgComputeCheapPreds();
-}
-
-void Importer::fgRemovePreds()
-{
-    comp->fgRemovePreds();
-}
-
 void Importer::setNeedsGSSecurityCookie()
 {
     comp->setNeedsGSSecurityCookie();
@@ -16239,11 +16219,6 @@ void Importer::fgDispBasicBlocks(BasicBlock* firstBlock, BasicBlock* lastBlock, 
 void Importer::fgDispBasicBlocks(bool dumpTrees)
 {
     comp->fgDispBasicBlocks(dumpTrees);
-}
-
-void Importer::fgDispHandlerTab()
-{
-    comp->fgDispHandlerTab();
 }
 
 #endif // DEBUG
@@ -16438,21 +16413,6 @@ LclVarDsc* Importer::lvaNewTemp(CORINFO_CLASS_HANDLE classHandle, bool shortLife
 LclVarDsc* Importer::lvaNewTemp(GenTree* tree, bool shortLifetime DEBUGARG(const char* reason))
 {
     return comp->lvaNewTemp(tree, shortLifetime DEBUGARG(reason));
-}
-
-void Importer::lvaSetAddressExposed(LclVarDsc* lcl)
-{
-    comp->lvaSetAddressExposed(lcl);
-}
-
-bool Importer::lvaHaveManyLocals() const
-{
-    return comp->lvaHaveManyLocals();
-}
-
-bool Importer::fgVarNeedsExplicitZeroInit(LclVarDsc* lcl, bool blockIsInLoop, bool blockIsReturn)
-{
-    return comp->fgVarNeedsExplicitZeroInit(lcl, blockIsInLoop, blockIsReturn);
 }
 
 GenTree* Importer::gtNewConstLookupTree(void* value, void* pValue, HandleKind kind, void* compileTimeHandle)
@@ -16731,16 +16691,6 @@ GenTree* Importer::gtOptimizeEnumHasFlag(GenTree* thisOp, GenTree* flagOp)
 CORINFO_CLASS_HANDLE Importer::gtGetHelperArgClassHandle(GenTree* array)
 {
     return comp->gtGetHelperArgClassHandle(array);
-}
-
-LclVarDsc* Importer::inlGetInlineeLocal(InlineInfo* inlineInfo, unsigned ilLocNum)
-{
-    return comp->inlGetInlineeLocal(inlineInfo, ilLocNum);
-}
-
-bool Importer::inlImportReturn(InlineInfo* inlineInfo, GenTree* op, CORINFO_CLASS_HANDLE retClsHnd)
-{
-    return comp->inlImportReturn(*this, inlineInfo, op, retClsHnd);
 }
 
 CORINFO_CLASS_HANDLE Importer::ResolveClassToken(const uint8_t* addr, CorInfoTokenKind kind)
