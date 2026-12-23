@@ -161,7 +161,7 @@ void CodeGen::genMarkLabelsForCodegen()
     }
 
     // Walk all the throw helper blocks and mark them, since jumps to them don't appear the flow graph.
-    for (ThrowHelperBlock* helper = compiler->m_throwHelperBlockList; helper != nullptr; helper = helper->next)
+    for (ThrowHelperBlock* helper = compiler->GetTthrowHelperBlockList(); helper != nullptr; helper = helper->next)
     {
         JITDUMP("  " FMT_BB ": throw helper block\n", helper->block->bbNum);
         helper->block->bbFlags |= BBF_HAS_LABEL;

@@ -7964,7 +7964,7 @@ ValueNum ValueNumbering::GetBaseAddr(ValueNum addrVN)
         }
 
         // TODO-MIKE-Review: This doesn't make a lot of sense...
-        if (compiler->fgIsBigOffset(offset))
+        if (compiler->eeIsBigOffset(offset))
         {
             baseVN = addrVN;
             break;

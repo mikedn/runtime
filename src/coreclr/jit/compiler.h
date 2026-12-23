@@ -25,16 +25,12 @@
 #include "gcdump.h"
 #endif
 
-class EmitterBase;
 class ParamAllocInfo;
 class FgStack;
 class Instrumentor;
 class SpanningTreeVisitor;
-class SsaOptimizer;
 class SsaBuilder;
 class ValueNumStore;
-class LoopHoist;
-class Cse;
 class Lowering;
 class Compiler;
 #ifdef DEBUG
@@ -2287,32 +2283,6 @@ struct ThrowHelperBlock
 
 class Compiler
 {
-    friend class EmitterBase;
-    friend class JitTimer;
-    friend class LinearScan;
-    friend class CallInfo;
-    friend class Rationalizer;
-    friend class PhaseBase;
-    friend class Lowering;
-    friend class SsaBuilder;
-    friend class SsaOptimizer;
-    friend class EarlyProp;
-    friend class Cse;
-    friend class CodeGenInterface;
-    friend class CodeGen;
-    friend class LclVarDsc;
-    friend class LIR;
-    friend class ObjectAllocator;
-    friend class LocalAddressVisitor;
-    friend class GenTree;
-    friend class ClassLayout;
-    friend class VNConstPropVisitor;
-    friend class StructPromotionHelper;
-    friend class AssertionProp;
-    friend class Importer;
-    friend class SIMDCoalescingBuffer;
-    friend class LoopHoist;
-
 public:
     ArenaAllocator*  compArenaAllocator;
     hashBvGlobalData hbvGlobalData;
@@ -3376,14 +3346,12 @@ public:
                                  CORINFO_METHOD_HANDLE*  methodHnd,
                                  CORINFO_CONTEXT_HANDLE* context);
 
-private:
+public:
     NamedIntrinsic lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method);
-
     NamedIntrinsic impFindSysNumSimdIntrinsic(CORINFO_METHOD_HANDLE method,
                                               const char*           className,
                                               const char*           methodName);
 
-public:
     void impMakeDiscretionaryInlineObservations(InlineInfo* pInlineInfo, InlineResult* inlineResult);
 
     GenTree* gtNewRuntimeContextTree(CORINFO_RUNTIME_LOOKUP_KIND kind);
@@ -3402,24 +3370,15 @@ public:
     bool IsTargetIntrinsic(NamedIntrinsic intrinsic);
     static bool IsMathIntrinsic(NamedIntrinsic intrinsic);
 
-private:
 #ifdef TARGET_ARMARCH
     var_types mangleVarArgsType(var_types type);
 #endif
 
-#ifdef DEBUG
-    static unsigned jitTotalMethodCompiled;
-#endif
-
     static GenTreeLclAddr* impIsLocalAddress(GenTree* tree);
-    bool impHasLclRef(GenTree* tree, LclVarDsc* lcl);
     bool impHasAddressTakenLocals(GenTree* tree);
-
-    // STATIC inlining decision based on the IL code.
-    void impCanInlineIL(CORINFO_METHOD_INFO* methInfo, uint32_t methAttr, InlineResult* inlineResult);
-
+    bool impHasLclRef(GenTree* tree, LclVarDsc* lcl);
     bool impTailCallRetTypeCompatible(GenTreeCall* call, bool allowWidening) const;
-
+    void impCanInlineIL(CORINFO_METHOD_INFO* methInfo, uint32_t methAttr, InlineResult* inlineResult);
     bool impIsClassExact(CORINFO_CLASS_HANDLE classHnd);
 
     /*
@@ -3763,11 +3722,11 @@ public:
     void fgComputeCheapPreds();
 
 private:
-    void fgAddCheapPred(BasicBlock* block, BasicBlock* blockPred);
-
     void fgRemoveCheapPred(BasicBlock* block, BasicBlock* blockPred);
 
 public:
+    void fgAddCheapPred(BasicBlock* block, BasicBlock* blockPred);
+
     enum GCPollType
     {
         GCPOLL_NONE,
@@ -3811,23 +3770,14 @@ public:
     void fgInvalidateSwitchDescMapEntry(BasicBlock* switchBlk);
 
     BasicBlock* fgFirstBlockOfHandler(const BasicBlock* block);
-
     flowList* fgGetPredForBlock(BasicBlock* block, BasicBlock* blockPred);
-
     flowList* fgGetPredForBlock(BasicBlock* block, BasicBlock* blockPred, flowList*** ptrToPred);
-
     flowList* fgRemoveRefPred(BasicBlock* block, BasicBlock* blockPred);
-
     flowList* fgRemoveAllRefPreds(BasicBlock* block, BasicBlock* blockPred);
-
     void fgRemoveBlockAsPred(BasicBlock* block);
-
     void fgChangeSwitchBlock(BasicBlock* oldSwitchBlock, BasicBlock* newSwitchBlock);
-
     void fgReplaceSwitchJumpTarget(BasicBlock* blockSwitch, BasicBlock* newTarget, BasicBlock* oldTarget);
-
     void fgReplaceJumpTarget(BasicBlock* block, BasicBlock* newTarget, BasicBlock* oldTarget);
-
     void fgReplacePred(BasicBlock* block, BasicBlock* oldPred, BasicBlock* newPred);
 
     flowList* fgAddRefPred(BasicBlock* block,
@@ -3849,45 +3799,25 @@ public:
                                   bool        runRarely);
 
     unsigned fgGetNestingLevel(BasicBlock* block, unsigned* pFinallyNesting = nullptr);
-
     void fgRemoveEmptyBlocks();
-
     void fgRemoveStmt(BasicBlock* block, Statement* stmt DEBUGARG(bool dumpStmt = true)) const;
-
     void fgUnlinkStmt(BasicBlock* block, Statement* stmt);
-
     void fgCreateLoopPreHeader(unsigned lnum);
-
     void fgUnreachableBlock(BasicBlock* block);
-
     void fgRemoveConditionalJump(BasicBlock* block);
-
     void fgRemoveConditionalBlockJumpInstr(BasicBlock* block);
-
     BasicBlock* fgLastBBInMainFunction();
-
     BasicBlock* fgEndBBAfterMainFunction();
-
     void fgUnlinkRange(BasicBlock* bBeg, BasicBlock* bEnd);
-
     void fgRemoveBlock(BasicBlock* block, bool unreachable);
-
     bool fgCanCompactBlocks(BasicBlock* block, BasicBlock* bNext);
-
     void fgCompactBlocks(BasicBlock* block, BasicBlock* bNext);
-
     void fgUpdateLoopsAfterCompacting(BasicBlock* block, BasicBlock* bNext);
-
     BasicBlock* fgConnectFallThrough(BasicBlock* bSrc, BasicBlock* bDst);
-
     bool fgRenumberBlocks();
-
     bool fgExpandRarelyRunBlocks();
-
     bool fgEhAllowsMoveBlock(BasicBlock* bBefore, BasicBlock* bAfter);
-
     void fgMoveBlocksAfter(BasicBlock* bStart, BasicBlock* bEnd, BasicBlock* insertAfterBlk);
-
     bool fgInDifferentRegions(BasicBlock* blk1, BasicBlock* blk2);
 
     enum FG_RELOCATE_TYPE
@@ -3895,6 +3825,7 @@ public:
         FG_RELOCATE_TRY,    // relocate the 'try' region
         FG_RELOCATE_HANDLER // relocate the handler region (including the filter if necessary)
     };
+
     BasicBlock* fgRelocateEHRange(unsigned regionIndex, FG_RELOCATE_TYPE relocateType);
 
 #ifndef FEATURE_EH_FUNCLETS
@@ -3911,21 +3842,13 @@ public:
 #endif
 
     bool fgOptimizeUncondBranchToSimpleCond(BasicBlock* block, BasicBlock* target);
-
     bool fgBlockEndFavorsTailDuplication(BasicBlock* block, LclVarDsc* lcl);
-
     bool fgBlockIsGoodTailDuplicationCandidate(BasicBlock* block, LclVarDsc** lcl);
-
     bool fgOptimizeEmptyBlock(BasicBlock* block);
-
     bool fgOptimizeBranchToEmptyUnconditional(BasicBlock* block, BasicBlock* bDest);
-
     bool fgOptimizeBranch(BasicBlock* bJump);
-
     bool fgOptimizeSwitchBranches(BasicBlock* block, Lowering* lowering);
-
     bool fgOptimizeBranchToNext(BasicBlock* block, BasicBlock* bNext, BasicBlock* bPrev);
-
     bool fgOptimizeSwitchJumps();
 #ifdef DEBUG
     void fgPrintEdgeWeights();
@@ -3979,9 +3902,9 @@ public:
     bool fgProfileWeightsEqual(weight_t weight1, weight_t weight2);
     bool fgProfileWeightsConsistent(weight_t weight1, weight_t weight2);
 
-private:
     BasicBlock** impLookupBBTable;
 
+private:
     struct ILStats
     {
         unsigned instrCount;
@@ -3989,11 +3912,8 @@ private:
     };
 
     void impCreateBasicBlocks(ILStats& ilStats);
-    void        impCreateEHTable();
-    void        impInitBBLookup();
-    BasicBlock* impLookupBB(unsigned addr);
+    void       impCreateEHTable();
     ILLabelSet impFindBranchTargets(ILStats* ilStats = nullptr);
-    void impMarkBackwardJump(BasicBlock* startBlock, BasicBlock* endBlock);
     void     impLinkBasicBlocks();
     unsigned impMakeBasicBlocks(ILLabelSet jumpTarget);
     void impCheckBasicBlockControlFlow();
@@ -4034,13 +3954,17 @@ private:
     void        fgIncorporateBlockCounts();
     void        fgIncorporateEdgeCounts();
 
+public:
+    void        impInitBBLookup();
+    BasicBlock* impLookupBB(unsigned addr);
+    void impMarkBackwardJump(BasicBlock* startBlock, BasicBlock* endBlock);
+
     static CORINFO_CLASS_HANDLE getRandomClass(ICorJitInfo::PgoInstrumentationSchema* schema,
                                                UINT32                                 countSchemaItems,
                                                BYTE*                                  pInstrumentationData,
                                                int32_t                                ilOffset,
                                                CLRRandom*                             random);
 
-public:
     bool fgHaveProfileData() const;
 
     ICorJitInfo::PgoInstrumentationSchema* fgPgoSchema        = nullptr;
@@ -4085,24 +4009,17 @@ public:
     void fgInsertStmtAtEnd(BasicBlock* block, Statement* stmt);
     Statement* fgNewStmtAtEnd(BasicBlock* block, GenTree* tree);
     Statement* fgNewStmtNearEnd(BasicBlock* block, GenTree* tree);
-
-private:
-    void fgInsertStmtNearEnd(BasicBlock* block, Statement* stmt);
     void fgInsertStmtAtBeg(BasicBlock* block, Statement* stmt);
-    void fgInsertStmtAfter(BasicBlock* block, Statement* insertionPoint, Statement* stmt);
-
-public:
     void fgInsertStmtBefore(BasicBlock* block, Statement* insertionPoint, Statement* stmt);
     Statement* fgInsertStmtBefore(BasicBlock* block, Statement* insertionPoint, GenTree* expr);
 
 private:
+    void fgInsertStmtNearEnd(BasicBlock* block, Statement* stmt);
+    void fgInsertStmtAfter(BasicBlock* block, Statement* insertionPoint, Statement* stmt);
     Statement* fgInsertStmtListAfter(BasicBlock* block, Statement* stmtAfter, Statement* stmtList);
 
     GenTreeLclLoad* fgInsertCommaFormTemp(GenTree** use);
     GenTree* fgMakeMultiUse(GenTree** ppTree);
-
-private:
-    bool gtAddrCouldBeNull(GenTree* addr);
 
 #ifndef TARGET_X86
     hashBv* m_abiStructArgTemps      = nullptr;
@@ -4129,10 +4046,15 @@ private:
 
     class NonStandardArgs;
 
+public:
+    bool gtAddrCouldBeNull(GenTree* addr);
+
     void moInitCallInfo(GenTreeCall* call);
+    void moSetupCallArgs(GenTreeCall* call);
+
+private:
     void moAllocCallArgs(GenTreeCall* call, const NonStandardArgs& nonStandardArgs X86_ARG(unsigned argCount));
     void moMorphCallArgs(GenTreeCall* call);
-    void moSetupCallArgs(GenTreeCall* call);
 #if FEATURE_FASTTAILCALL
     bool moCanFastTailCall(GenTreeCall* call, const char** failReason);
 #if defined(WINDOWS_AMD64_ABI) || defined(TARGET_ARM64)
@@ -4180,7 +4102,11 @@ private:
                                        bool           extendToActualType,
                                        var_types      simdBaseType);
     GenTree* moMorphStructComma(GenTree* tree);
+
+public:
     GenTree* moMorphStructStore(GenTree* store, GenTree* value);
+
+private:
     GenTree* moMorphDynBlk(GenTreeDynBlk* dynBlk);
     GenTree* moMorphStructCopy(GenTree* store, GenTree* value);
     GenTree* moMorphPromoteStore(GenTree* store, GenTree* tempStore, GenTree** fieldStores, unsigned fieldCount);
@@ -4252,12 +4178,9 @@ private:
     void moMorphClearDebugNodeMorphed(GenTree* tree);
     void moPostExpandQmarkChecks();
 #endif
+    unsigned moGetLargeFieldOffsetNullCheckTemp(var_types type);
 
-    Statement*  moGlobalMorphStmt = nullptr;
-    BasicBlock* moMorphBlock      = nullptr;
-
-    unsigned moGetLargeFieldOffsetNullCheckTemp(var_types type); // We cache one temp per type to be
-                                                                 // used when morphing big offset.
+    Statement* moGlobalMorphStmt = nullptr;
 
 #if LOCAL_ASSERTION_PROP
 public:
@@ -4312,6 +4235,8 @@ private:
 #endif
 
 public:
+    BasicBlock* moMorphBlock = nullptr;
+
     bool moMorphBlockStmt(BasicBlock* block, Statement* stmt DEBUGARG(const char* msg));
 
     GenTree* gtMorphTree(GenTree* tree)
@@ -4323,6 +4248,11 @@ private:
     ThrowHelperBlock* m_throwHelperBlockList = nullptr;
 
 public:
+    ThrowHelperBlock* GetTthrowHelperBlockList()
+    {
+        return m_throwHelperBlockList;
+    }
+
     static CorInfoHelpFunc GetThrowHelperCall(ThrowHelperKind kind);
 
     BasicBlock* fgGetThrowHelperBlock(ThrowHelperKind kind, BasicBlock* throwBlock);
@@ -4402,35 +4332,21 @@ private:
 
     TypeProducerKind gtGetTypeProducerKind(GenTree* tree);
 
-    /*
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XX                                                                           XX
-    XX                           Optimizer                                       XX
-    XX                                                                           XX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    */
-
 public:
-    bool fgIsBigOffset(size_t offset) const
-    {
-        return offset > eeInfo->maxUncheckedOffsetForNullObject;
-    }
-
     void optRemoveRangeCheck(GenTreeBoundsChk* check, GenTreeOp* comma, Statement* stmt);
-
     void optEnsureUniqueHead(unsigned loopInd, BasicBlock::weight_t ambientWeight);
 
-    void phOptimizeBools();
-
+private:
+    void        phOptimizeBools();
     PhaseStatus phInvertLoops();    // Invert loops so they're entered at top and tested at bottom.
     PhaseStatus phOptimizeLayout(); // Optimize the BasicBlock layout of the method
-    PhaseStatus phFindLoops();      // Finds loops and records them in the loop table
-
+public:
+    PhaseStatus phFindLoops(); // Finds loops and records them in the loop table
+private:
     PhaseStatus phCloneLoops();
     PhaseStatus phUnrollLoops(); // Unrolls loops (needs to have cost info)
 
+public:
     // A "LoopDsc" describes a ("natural") loop.  We (currently) require the body of a loop to be a contiguous (in
     // bbNext order) sequence of basic blocks.  (At times, we may require the blocks in a loop to be "properly numbered"
     // in bbNext order; we use comparisons on the bbNum to decide order.)
@@ -4918,6 +4834,11 @@ public:
     void eeGetVars();
     void eeGetVars(ICorDebugInfo::ILVarInfo* varInfoTable, uint32_t varInfoCount, bool extendOthers);
 
+    bool eeIsBigOffset(size_t offset) const
+    {
+        return offset > eeInfo->maxUncheckedOffsetForNullObject;
+    }
+
 #ifdef TARGET_AMD64
     bool IsRIPRelativeAddress(GenTreeIntCon* intCon) const;
     bool eeIsRIPRelativeAddress(void* addr) const;
@@ -5268,8 +5189,25 @@ public:
     ClassLayout* typGetVectorLayout(GenTree* node);
     ClassLayout* typGetVectorLayout(var_types simdType, var_types elementType);
 #ifdef FEATURE_SIMD
-    unsigned typGetLargestSimdTypeSize();
+    unsigned typGetLargestVecTypeSize();
 #endif
+
+    using NodeToFieldSeqMap = JitHashMap<GenTree*, FieldSeqNode*>;
+
+private:
+    FieldSeqStore*       m_fieldSeqStore      = nullptr;
+    NodeToFieldSeqMap*   m_zeroOffsetFieldMap = nullptr;
+    CORINFO_CLASS_HANDLE m_refAnyClass        = nullptr;
+
+public:
+    FieldSeqStore* GetFieldSeqStore();
+    FieldSeqNode* GetZeroOffsetFieldSeq(GenTree* node) const;
+    void CopyZeroOffsetFieldSeq(GenTree* from, GenTree* to);
+    void AddZeroOffsetFieldSeq(GenTree* node, FieldSeqNode* fieldSeq);
+
+    FieldSeqNode* GetRefanyValueField();
+    FieldSeqNode* GetRefanyTypeField();
+    FieldSeqNode* GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle);
 
 #ifdef DEBUG
     unsigned compMethodID;
@@ -5410,6 +5348,11 @@ private:
     static const WCHAR* jitTimerLogFilename; // If a log file for JIT time is desired, filename to write it to.
 #endif
 
+#ifdef DEBUG
+    static unsigned jitTotalMethodCompiled;
+#endif
+
+public:
     void BeginPhase(Phases phase); // Indicate the start of the given phase.
     void EndPhase(Phases phase);   // Indicate the end of the given phase.
 
@@ -5459,65 +5402,6 @@ public:
 
     // Should we actually fire the noway assert body and the exception handler?
     bool compShouldThrowOnNoway() const;
-
-    // The "FieldSeqStore", for canonicalizing field sequences.  See the definition of FieldSeqStore for
-    // operations.
-    FieldSeqStore* m_fieldSeqStore = nullptr;
-
-    FieldSeqStore* GetFieldSeqStore()
-    {
-        Compiler* compRoot = impInlineRoot();
-        if (compRoot->m_fieldSeqStore == nullptr)
-        {
-            compRoot->m_fieldSeqStore = new (this, CMK_FieldSeqStore) FieldSeqStore(compRoot);
-        }
-        return compRoot->m_fieldSeqStore;
-    }
-
-    using NodeToFieldSeqMap = JitHashMap<GenTree*, FieldSeqNode*>;
-
-    // Some nodes of "TYP_BYREF" or "TYP_I_IMPL" actually represent the address of a field within a struct, but since
-    // the offset of the field is zero, there's no "GT_ADD" node.  We normally attach a field sequence to the constant
-    // that is added, but what do we do when that constant is zero, and is thus not present?  We use this mechanism to
-    // attach the field sequence directly to the address node.
-    NodeToFieldSeqMap* m_zeroOffsetFieldMap = nullptr;
-
-    FieldSeqNode* GetZeroOffsetFieldSeq(GenTree* node) const;
-    void CopyZeroOffsetFieldSeq(GenTree* from, GenTree* to);
-    void AddZeroOffsetFieldSeq(GenTree* node, FieldSeqNode* fieldSeq);
-
-    // The Refany type is the only struct type whose structure is implicitly assumed by IL.  We need its fields.
-    CORINFO_CLASS_HANDLE m_refAnyClass = NO_CLASS_HANDLE;
-
-    FieldSeqNode* GetRefanyValueField()
-    {
-        if (m_refAnyClass == nullptr)
-        {
-            m_refAnyClass = info.compCompHnd->getBuiltinClass(CLASSID_TYPED_BYREF);
-        }
-        return GetByReferenceValueField(info.compCompHnd->getFieldInClass(m_refAnyClass, 0));
-    }
-
-    FieldSeqNode* GetRefanyTypeField()
-    {
-        if (m_refAnyClass == nullptr)
-        {
-            m_refAnyClass = info.compCompHnd->getBuiltinClass(CLASSID_TYPED_BYREF);
-        }
-        return GetFieldSeqStore()->CreateSingleton(info.compCompHnd->getFieldInClass(m_refAnyClass, 1));
-    }
-
-    FieldSeqNode* GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle)
-    {
-        CORINFO_CLASS_HANDLE byRefStructType;
-        CorInfoType          byRefType = info.compCompHnd->getFieldType(byRefFieldHandle, &byRefStructType);
-        assert((byRefType == CORINFO_TYPE_VALUECLASS) && (byRefStructType != NO_CLASS_HANDLE));
-        CORINFO_FIELD_HANDLE valueFieldHandle = info.compCompHnd->getFieldInClass(byRefStructType, 0);
-        assert(info.compCompHnd->getFieldOffset(valueFieldHandle) == 0);
-        assert(info.compCompHnd->getFieldType(valueFieldHandle) == CORINFO_TYPE_BYREF);
-        FieldSeqStore* fieldStore = GetFieldSeqStore();
-        return fieldStore->Append(fieldStore->CreateSingleton(byRefFieldHandle), valueFieldHandle);
-    }
 
     bool abiMorphStackStructArg(CallArgInfo* argInfo, GenTree* arg);
     void abiMorphStackLclArgPromoted(CallArgInfo* argInfo, GenTreeLclLoad* arg);

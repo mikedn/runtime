@@ -671,7 +671,7 @@ ClassLayout* Compiler::typGetVectorLayout(var_types simdType, var_types elementT
 }
 
 #ifdef FEATURE_SIMD
-unsigned Compiler::typGetLargestSimdTypeSize()
+unsigned Compiler::typGetLargestVecTypeSize()
 {
 #ifdef TARGET_XARCH
     // This function is only used by ClassLayout as a throughput optimization. Return
@@ -728,7 +728,7 @@ ClassLayout::ClassLayout(CORINFO_CLASS_HANDLE classHandle, Compiler* compiler)
     {
 #ifdef FEATURE_SIMD
         if (((attribs & CORINFO_FLG_INTRINSIC_TYPE) != 0) && m_isValueClass && compiler->opts.SIMDTypes() &&
-            (m_size >= varTypeSize(TYP_SIMD8)) && (m_size <= compiler->typGetLargestSimdTypeSize()))
+            (m_size >= varTypeSize(TYP_SIMD8)) && (m_size <= compiler->typGetLargestVecTypeSize()))
         {
             m_layoutInfo = GetVectorLayoutInfo(classHandle, compiler, m_size);
 
@@ -1307,4 +1307,44 @@ StructPassing Compiler::abiGetStructReturnType(ClassLayout* layout, CorInfoCallC
 #endif
 
     return {SPK_ByReference, TYP_UNDEF};
+}
+
+FieldSeqNode* Compiler::GetRefanyValueField()
+{
+    if (m_refAnyClass == nullptr)
+    {
+        m_refAnyClass = info.compCompHnd->getBuiltinClass(CLASSID_TYPED_BYREF);
+    }
+    return GetByReferenceValueField(info.compCompHnd->getFieldInClass(m_refAnyClass, 0));
+}
+
+FieldSeqNode* Compiler::GetRefanyTypeField()
+{
+    if (m_refAnyClass == nullptr)
+    {
+        m_refAnyClass = info.compCompHnd->getBuiltinClass(CLASSID_TYPED_BYREF);
+    }
+    return GetFieldSeqStore()->CreateSingleton(info.compCompHnd->getFieldInClass(m_refAnyClass, 1));
+}
+
+FieldSeqNode* Compiler::GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle)
+{
+    CORINFO_CLASS_HANDLE byRefStructType;
+    CorInfoType          byRefType = info.compCompHnd->getFieldType(byRefFieldHandle, &byRefStructType);
+    assert((byRefType == CORINFO_TYPE_VALUECLASS) && (byRefStructType != NO_CLASS_HANDLE));
+    CORINFO_FIELD_HANDLE valueFieldHandle = info.compCompHnd->getFieldInClass(byRefStructType, 0);
+    assert(info.compCompHnd->getFieldOffset(valueFieldHandle) == 0);
+    assert(info.compCompHnd->getFieldType(valueFieldHandle) == CORINFO_TYPE_BYREF);
+    FieldSeqStore* fieldStore = GetFieldSeqStore();
+    return fieldStore->Append(fieldStore->CreateSingleton(byRefFieldHandle), valueFieldHandle);
+}
+
+FieldSeqStore* Compiler::GetFieldSeqStore()
+{
+    Compiler* compRoot = impInlineRoot();
+    if (compRoot->m_fieldSeqStore == nullptr)
+    {
+        compRoot->m_fieldSeqStore = new (this, CMK_FieldSeqStore) FieldSeqStore(compRoot);
+    }
+    return compRoot->m_fieldSeqStore;
 }

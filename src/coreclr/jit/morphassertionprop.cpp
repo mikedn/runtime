@@ -458,7 +458,7 @@ void Compiler::morphAssertionGenerateNotNull(GenTree* addr)
         }
     }
 
-    if (!addr->OperIs(GT_LCL_LOAD) || fgIsBigOffset(offset))
+    if (!addr->OperIs(GT_LCL_LOAD) || eeIsBigOffset(offset))
     {
         return;
     }

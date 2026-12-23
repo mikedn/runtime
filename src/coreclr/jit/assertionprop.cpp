@@ -325,7 +325,7 @@ private:
             }
         }
 
-        if (compiler->fgIsBigOffset(offset))
+        if (compiler->eeIsBigOffset(offset))
         {
             return NO_ASSERTION_INDEX;
         }
@@ -376,7 +376,7 @@ private:
                 }
             }
 
-            if (compiler->fgIsBigOffset(offset))
+            if (compiler->eeIsBigOffset(offset))
             {
                 return NO_ASSERTION_INDEX;
             }

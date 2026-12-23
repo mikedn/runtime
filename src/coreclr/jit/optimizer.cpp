@@ -1143,12 +1143,6 @@ DONE_LOOP:
 }
 
 #ifdef DEBUG
-//------------------------------------------------------------------------
-// optPrintLoopRecording: Print a recording of the loop.
-//
-// Arguments:
-//      loopInd     - loop index.
-//
 void Compiler::optPrintLoopRecording(unsigned loopInd) const
 {
     const LoopDsc& loop = optLoopTable[loopInd];
@@ -1232,10 +1226,9 @@ void Compiler::LoopDsc::VerifyIterator() const
 }
 #endif // DEBUG
 
-//------------------------------------------------------------------------
-// LoopSearch: Class that handles scanning a range of blocks to detect a loop,
-//             moving blocks to make the loop body contiguous, and recording
-//             the loop.
+// Class that handles scanning a range of blocks to detect a loop,
+// moving blocks to make the loop body contiguous, and recording
+// the loop.
 //
 // We will use the following terminology:
 //   HEAD    - the basic block that flows into the loop ENTRY block (Currently MUST be lexically before entry).
@@ -4272,10 +4265,6 @@ void Compiler::optRemoveRangeCheck(GenTreeBoundsChk* check, GenTreeOp* comma, St
     JITDUMPTREE(stmt->GetRootNode(), "After optRemoveRangeCheck [%06u]:\n", check->GetID());
 }
 
-//-----------------------------------------------------------------------------
-// OptTestInfo:     Member of OptBoolsDsc struct used to test if a GT_JTRUE or GT_RETURN node
-//                  is a boolean comparison
-//
 struct OptTestInfo
 {
     GenTree* testTree; // The root node of basic block with GT_JTRUE or GT_RETURN type to check boolean condition on
@@ -4283,9 +4272,6 @@ struct OptTestInfo
     bool     isBool;   // If the compTree is boolean expression
 };
 
-//-----------------------------------------------------------------------------
-// OptBoolsDsc:     Descriptor used for Boolean Optimization
-//
 class OptBoolsDsc
 {
 public:

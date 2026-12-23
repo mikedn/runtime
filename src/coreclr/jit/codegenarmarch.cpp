@@ -1591,7 +1591,7 @@ void CodeGen::GenJmp(GenTreeJmp* jmp)
         {
             assert(lcl->GetParamRegCount() == 1);
 
-            regNumber reg  = lcl->GetParamReg();
+            RegNum reg  = lcl->GetParamReg();
             var_types type = compiler->mangleVarArgsType(varActualType(lcl->GetType()));
 
             GetEmitter()->Ins_R_S(ins_Load(type), emitTypeSize(type), reg, GetStackAddrMode(lcl, 0));

@@ -400,7 +400,7 @@ private:
             offset += offset + addOffset->GetValue();
         }
 
-        return compiler->fgIsBigOffset(offset) ? nullptr : nullCheck;
+        return compiler->eeIsBigOffset(offset) ? nullptr : nullCheck;
     }
 
     bool IsNullCheckFoldingLegal(GenTree* nullCheck, GenTree* indir, GenTree** nullCheckUser, Statement** nullCheckStmt)

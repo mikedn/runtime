@@ -739,7 +739,7 @@ GenTree* Compiler::moMorphFieldAddr(GenTreeFieldAddr* field, MorphAddrContext* m
         // fields, but not in the indir case. In theory, the R2R field offset could
         // change enough to put us over the "big offset" limit.
 
-        if (!mac->isOffsetConstant || fgIsBigOffset(totalOffset))
+        if (!mac->isOffsetConstant || eeIsBigOffset(totalOffset))
         {
             explicitNullCheckRequired = true;
         }
