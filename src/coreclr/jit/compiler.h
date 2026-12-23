@@ -167,15 +167,19 @@ public:
 #ifdef FEATURE_SIMD
     bool lvUsedInVecIntrinsic : 1; // This local is referenced by a vector intrinsic
 #endif
-    bool lvClassIsExact : 1;              // lvClassHandle is the exact type
-    INDEBUG(bool lvClassInfoUpdated : 1;) // true if this var has updated class handle or exactness
-    bool lvImplicitlyReferenced : 1;      // true if there are non-IR references to this local (prolog, epilog, GC, EH)
-    bool lvSuppressedZeroInit : 1;        // local needs zero init if we transform tail call to loop
-    bool lvHasExplicitInit : 1;           // The local is explicitly initialized and doesn't need zero initialization
-                                          // in the prolog. If the local has gc pointers, there are no gc-safe points
-                                          // between the prolog and the explicit initialization.
+    bool lvClassIsExact : 1; // lvClassHandle is the exact type
+#ifdef DEBUG
+    bool lvClassInfoUpdated : 1; // true if this var has updated class handle or exactness
+#endif
+    bool lvImplicitlyReferenced : 1; // true if there are non-IR references to this local (prolog, epilog, GC, EH)
+    bool lvSuppressedZeroInit : 1;   // local needs zero init if we transform tail call to loop
+    bool lvHasExplicitInit : 1;      // The local is explicitly initialized and doesn't need zero initialization
+                                     // in the prolog. If the local has gc pointers, there are no gc-safe points
+                                     // between the prolog and the explicit initialization.
 
-    INDEBUG(char lvSingleDefDisqualifyReason = 'H';)
+#ifdef DEBUG
+    char lvSingleDefDisqualifyReason = 'H';
+#endif
 
 private:
     RegNumSmall m_reg;
@@ -249,7 +253,9 @@ public:
         } ssa;
     };
 
-    INDEBUG(const char* lvReason;)
+#ifdef DEBUG
+    const char* lvReason;
+#endif
 
     LclVarDsc()
     {
@@ -1525,9 +1531,6 @@ public:
 #endif
 
     FieldSeqStore* GetFieldSeqStore();
-    FieldSeqNode*  GetRefanyTypeField();
-    FieldSeqNode*  GetRefanyValueField();
-    FieldSeqNode* GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle);
 
     BasicBlock* bbNewBasicBlock(BBjumpKinds jumpKind);
     BasicBlock* fgNewBBbefore(BBjumpKinds jumpKind, BasicBlock* block, bool extendRegion);
@@ -1595,7 +1598,9 @@ public:
 
     void impSetCurrentState(BasicBlock* block);
 
-    INDEBUG(void AppendStmtCheck(GenTree* tree, unsigned chkLevel);)
+#ifdef DEBUG
+    void AppendStmtCheck(GenTree* tree, unsigned chkLevel);
+#endif
     void SpillStackCheck(GenTree* tree, unsigned chkLevel);
     void SpillStack(GenTree* tree, unsigned chkLevel);
     Statement* impAppendTree(GenTree* tree, unsigned chkLevel);
@@ -1769,7 +1774,9 @@ public:
     // predecessor or successor within the spill clique
     void impWalkSpillCliqueFromPred(BasicBlock* pred, SpillCliqueWalker* callback);
 
-    INDEBUG(bool impIsSpillCliquePredMember(BasicBlock* block);)
+#ifdef DEBUG
+    bool impIsSpillCliquePredMember(BasicBlock* block);
+#endif
     bool impAddSpillCliqueSuccMember(BasicBlock* block);
     bool impAddSpillCliquePredMember(BasicBlock* block);
 
@@ -2305,23 +2312,10 @@ class Compiler
     friend class Importer;
     friend class SIMDCoalescingBuffer;
     friend class LoopHoist;
-#ifndef TARGET_64BIT
-    friend class DecomposeLongs;
-#endif
-
-    /*
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XX                                                                           XX
-    XX  Misc structs definitions                                                 XX
-    XX                                                                           XX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    */
 
 public:
     ArenaAllocator*  compArenaAllocator;
-    hashBvGlobalData hbvGlobalData; // Used by the hashBv bitvector package.
+    hashBvGlobalData hbvGlobalData;
 
 #ifdef DEBUG
     bool verbose      = false;
@@ -2885,7 +2879,9 @@ public:
     static void gtReverseRelop(GenTreeOp* relop);
     GenTree* gtReverseCond(GenTree* tree);
 
-    INDEBUG(unsigned gtHashValue(GenTree* tree);)
+#ifdef DEBUG
+    unsigned gtHashValue(GenTree* tree);
+#endif
 
     LclVarDsc* gtIsLikelyRegVar(GenTree* tree);
 
@@ -2894,7 +2890,9 @@ public:
 
     static GenTree* gtGetFirstNode(GenTree* tree);
     GenTree* gtSetTreeSeq(GenTree* tree, bool isLIR = false);
-    INDEBUG(void gtCheckTreeSeq(GenTree* tree, bool isLIR = false);)
+#ifdef DEBUG
+    void gtCheckTreeSeq(GenTree* tree, bool isLIR = false);
+#endif
     void gtSetStmtOrder(Statement* stmt);
     void gtSetStmtSeq(Statement* stmt);
     unsigned gtSetOrder(GenTree* tree);
@@ -3115,8 +3113,10 @@ public:
 #if defined(DEBUG) && defined(TARGET_XARCH)
     // Stores SP to confirm it is not corrupted on return.
     LclVarDsc* lvaReturnSpCheckLcl = nullptr;
-    // Stores SP to confirm it is not corrupted after every call.
-    X86_ONLY(LclVarDsc* lvaCallSpCheckLcl = nullptr;)
+// Stores SP to confirm it is not corrupted after every call.
+#ifdef TARGET_X86
+    LclVarDsc* lvaCallSpCheckLcl = nullptr;
+#endif
 #endif
 
     // --- End various special local variables ---
@@ -3325,8 +3325,7 @@ public:
     // The Compiler* that is the root of the inlining tree of which "this" is a member.
     Compiler* impInlineRoot();
 
-protected:
-    void lvaMarkLclRefs(GenTree* tree, GenTree* user, BasicBlock* block, Statement* stmt);
+private:
     bool IsDominatedByEHEntry(BasicBlock* block);
 
 public:
@@ -3377,11 +3376,7 @@ public:
                                  CORINFO_METHOD_HANDLE*  methodHnd,
                                  CORINFO_CONTEXT_HANDLE* context);
 
-    //=========================================================================
-    //                          PROTECTED
-    //=========================================================================
-
-protected:
+private:
     NamedIntrinsic lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method);
 
     NamedIntrinsic impFindSysNumSimdIntrinsic(CORINFO_METHOD_HANDLE method,
@@ -3600,7 +3595,7 @@ public:
 #ifdef DEBUG
     bool fgLocalVarLivenessDone = false;
     bool jitFallbackCompile; // Are we doing a fallback compile? That is, have we executed a NO_WAY assert,
-                             //   and we are trying to compile again in a "safer", minopts mode?
+                             // and we are trying to compile again in a "safer", minopts mode?
 
     bool fgPrintInlinedMethods = false;
 #endif
@@ -3741,7 +3736,9 @@ public:
     BasicBlock** fgDfsInvPostOrder(BlockSet entryBlocks);
     void fgDfsInvPostOrderHelper(BasicBlock** postOrder, BasicBlock* block, BlockSet& visited, unsigned* count);
 
-    INDEBUG(void fgDispDomTree(DomTreeNode* domTree);) // Helper that prints out the Dominator Tree in debug builds.
+#ifdef DEBUG
+    void fgDispDomTree(DomTreeNode* domTree); // Helper that prints out the Dominator Tree in debug builds.
+#endif
 
     void         fgEnsureDomTreeRoot();
     DomTreeNode* fgBuildDomTree();
@@ -3982,7 +3979,7 @@ public:
     bool fgProfileWeightsEqual(weight_t weight1, weight_t weight2);
     bool fgProfileWeightsConsistent(weight_t weight1, weight_t weight2);
 
-protected:
+private:
     BasicBlock** impLookupBBTable;
 
     struct ILStats
@@ -4624,7 +4621,7 @@ public:
         }
     };
 
-protected:
+private:
     bool fgMightHaveLoop(); // returns true if there are any backedges
 
 public:
@@ -5245,7 +5242,9 @@ private:
 
 public:
     static bool typIsLayoutNum(unsigned layoutNum);
-    INDEBUG(const char* typGetName(unsigned typeNum);)
+#ifdef DEBUG
+    const char* typGetName(unsigned typeNum);
+#endif
     // Get the layout having the specified layout number.
     ClassLayout* typGetLayoutByNum(unsigned layoutNum);
     ClassLayout* typTryGetLayoutByNum(unsigned layoutNum);
@@ -5380,7 +5379,7 @@ public:
     void compFunctionTraceEnd(void* methodCodePtr, ULONG methodCodeSize, bool isNYI);
 #endif
 
-protected:
+private:
     void compInitAltJit();
     void compInitConfigOptions();
     void compInitOptions();
@@ -5401,16 +5400,6 @@ public:
 
     bool compJitHaltMethod();
 #endif
-
-    /*
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XX                                                                           XX
-    XX                   GS Security checks for unsafe buffers                   XX
-    XX                                                                           XX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-    */
 
     unsigned* gsLclShadowMap = nullptr;
 

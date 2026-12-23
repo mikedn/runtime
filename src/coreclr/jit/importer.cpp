@@ -781,10 +781,10 @@ GenTree* Importer::impAssignMkRefAny(GenTree* store, GenTreeOp* mkRefAny, unsign
     impMakeMultiUse(destAddr, 2, destAddrUses, curLevel DEBUGARG("MKREFANY store"));
 
     GenTreeFieldAddr* valueAddr =
-        comp->gtNewFieldAddr(destAddrUses[0], GetRefanyValueField(), OFFSETOF__CORINFO_TypedReference__dataPtr);
+        comp->gtNewFieldAddr(destAddrUses[0], comp->GetRefanyValueField(), OFFSETOF__CORINFO_TypedReference__dataPtr);
     GenTreeIndStore*  valueStore = comp->gtNewFieldIndStore(TYP_BYREF, valueAddr, mkRefAny->GetOp(0));
     GenTreeFieldAddr* typeAddr =
-        comp->gtNewFieldAddr(destAddrUses[1], GetRefanyTypeField(), OFFSETOF__CORINFO_TypedReference__type);
+        comp->gtNewFieldAddr(destAddrUses[1], comp->GetRefanyTypeField(), OFFSETOF__CORINFO_TypedReference__type);
     GenTreeIndStore* typeStore = comp->gtNewFieldIndStore(TYP_I_IMPL, typeAddr, mkRefAny->GetOp(1));
 
     impAppendTree(valueStore, curLevel);
@@ -2824,7 +2824,7 @@ GenTree* Importer::impIntrinsic(CORINFO_CALL_INFO*      callInfo,
 
         CORINFO_FIELD_HANDLE ptrHnd    = vm->getFieldInClass(clsHnd, 0);
         const unsigned       ptrOffset = vm->getFieldOffset(ptrHnd);
-        FieldSeqNode*        ptrField  = GetByReferenceValueField(ptrHnd);
+        FieldSeqNode*        ptrField  = comp->GetByReferenceValueField(ptrHnd);
 
         GenTree* pointer = comp->gtNewFieldLoad(TYP_BYREF, comp->gtNewFieldAddr(spanAddrUses[1], ptrField, ptrOffset));
         GenTree* result  = comp->gtNewOperNode(GT_ADD, TYP_BYREF, pointer, indexOffset);
@@ -10715,7 +10715,7 @@ void Importer::ImportRefAnyType()
     if (GenTreeLclLoad* load = op1->IsLclLoad())
     {
         op1 = comp->gtNewLclLoadFld(TYP_I_IMPL, load->GetLcl(), OFFSETOF__CORINFO_TypedReference__type);
-        op1->AsLclLoadFld()->SetFieldSeq(GetRefanyTypeField());
+        op1->AsLclLoadFld()->SetFieldSeq(comp->GetRefanyTypeField());
     }
     else
     {
@@ -16190,21 +16190,6 @@ void Importer::setNeedsGSSecurityCookie()
 FieldSeqStore* Importer::GetFieldSeqStore()
 {
     return comp->GetFieldSeqStore();
-}
-
-FieldSeqNode* Importer::GetRefanyTypeField()
-{
-    return comp->GetRefanyTypeField();
-}
-
-FieldSeqNode* Importer::GetRefanyValueField()
-{
-    return comp->GetRefanyValueField();
-}
-
-FieldSeqNode* Importer::GetByReferenceValueField(CORINFO_FIELD_HANDLE byRefFieldHandle)
-{
-    return comp->GetByReferenceValueField(byRefFieldHandle);
 }
 
 #ifdef DEBUG
