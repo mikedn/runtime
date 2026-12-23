@@ -6726,6 +6726,7 @@ void ValueNumbering::NumberNode(GenTree* node)
     case GT_RETURN:
     case GT_SWITCH:
     case GT_JMP:
+    case GT_RETFIN:
     case GT_RETFILT:
 #ifndef FEATURE_EH_FUNCLETS
     case GT_END_LFIN:

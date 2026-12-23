@@ -1225,6 +1225,7 @@ bool Liveness::ComputeLifeLIR(LiveSet& liveOut, LiveSet keepAlive, BasicBlock* b
         case GT_RETURN:
         case GT_SWITCH:
         case GT_RETFILT:
+        case GT_RETFIN:
         case GT_START_NONGC:
         case GT_START_PREEMPTGC:
         case GT_PROF_HOOK:

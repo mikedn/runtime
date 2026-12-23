@@ -470,7 +470,7 @@ void CodeGen::genCodeForBBlist()
 
 #ifdef FEATURE_EH_FUNCLETS
         case BBJ_EHCATCHRET:
-            genEHCatchRet(block);
+            GenEHCatchRet(block);
             FALLTHROUGH;
         case BBJ_EHFINALLYRET:
         case BBJ_EHFILTERRET:
@@ -478,8 +478,10 @@ void CodeGen::genCodeForBBlist()
             break;
 #else
         case BBJ_EHFINALLYRET:
+            GenEHFinallyRet(block);
+            break;
         case BBJ_EHFILTERRET:
-            genEHFinallyOrFilterRet(block);
+            GenEHFilterRet(block);
             break;
 #endif
 
@@ -894,8 +896,11 @@ void CodeGen::GenNode(GenTree* node, BasicBlock* block)
     case GT_INIT_BLK:
         GenDynBlk(node->AsDynBlk());
         break;
+    case GT_RETFIN:
+        assert(block->bbJumpKind == BBJ_EHFINALLYRET);
+        break;
     case GT_RETFILT:
-        GenRetFilt(node, block);
+        GenRetFilt(node->AsUnOp(), block);
         break;
     case GT_RETURN:
         GenReturn(node, block);

@@ -8935,7 +8935,7 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 verCurrentState.esStackDepth = 0;
             }
 
-            SpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_VOID));
+            SpillNoneAppendTree(new (comp, GT_RETFIN) GenTree(GT_RETFIN, TYP_VOID));
             break;
 
         case CEE_ENDFILTER:
@@ -8964,21 +8964,19 @@ void Importer::impImportBlockCode(BasicBlock* block)
                 BADCODE("stack must be 1 on end of filter");
             }
 
-            block->bbSetRunRarely(); // filters are rare
+            block->bbSetRunRarely();
 
             op1 = impPopStack().val;
 
             if (!varActualTypeIsInt(op1->GetType()))
             {
-                if (op1->TypeIs(TYP_LONG))
-                {
-                    // Tolerate native int/int64 even if the spec requires int32.
-                    op1 = comp->gtNewOperNode(GT_TRUNC, TYP_INT, op1);
-                }
-                else
+                if (!op1->TypeIs(TYP_LONG))
                 {
                     BADCODE("Invalid endfilter value type");
                 }
+
+                // Tolerate native int/int64 even if the spec requires int32.
+                op1 = comp->gtNewOperNode(GT_TRUNC, TYP_INT, op1);
             }
 
             SpillNoneAppendTree(comp->gtNewOperNode(GT_RETFILT, TYP_INT, op1));

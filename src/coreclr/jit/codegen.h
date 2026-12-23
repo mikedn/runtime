@@ -768,9 +768,10 @@ private:
 #endif
 
 #ifdef FEATURE_EH_FUNCLETS
-    void genEHCatchRet(BasicBlock* block);
+    void GenEHCatchRet(BasicBlock* block);
 #else
-    void genEHFinallyOrFilterRet(BasicBlock* block);
+    void GenEHFinallyRet(BasicBlock* block);
+    void GenEHFilterRet(BasicBlock* block);
     void GenEndLFin(GenTreeEndLFin* node);
 #endif
 
@@ -786,7 +787,7 @@ private:
     void GenFloatReturn(GenTree* src);
 #endif
 
-    void GenRetFilt(GenTree* retfilt, BasicBlock* block);
+    void GenRetFilt(GenTreeUnOp* retfilt, BasicBlock* block);
     void GenReturn(GenTree* ret, BasicBlock* block);
 
 #ifdef TARGET_ARM

@@ -4290,6 +4290,7 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree, GenTreeFlags addFlags, const LclVa
         case GT_CATCH_ARG:
         case GT_NO_OP:
         case GT_LABEL:
+        case GT_RETFIN:
             copy = new (this, oper) GenTree(tree);
             goto DONE;
         default:
@@ -4905,6 +4906,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node) : m_node(node)
     case GT_PINVOKE_PROLOG:
     case GT_PINVOKE_EPILOG:
     case GT_IL_OFFSET:
+    case GT_RETFIN:
         return;
 
     // Standard unary operators
@@ -4957,6 +4959,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node) : m_node(node)
     case GT_KEEPALIVE:
     case GT_INC_SATURATE:
     case GT_RETURNTRAP:
+    case GT_RETFILT:
 #if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
     case GT_SIMD_UPPER_SPILL:
     case GT_SIMD_UPPER_UNSPILL:
@@ -4967,7 +4970,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node) : m_node(node)
 
     case GT_NOP:
     case GT_RETURN:
-    case GT_RETFILT:
         if (m_node->AsUnOp()->gtOp1 != nullptr)
         {
             m_edge    = &m_node->AsUnOp()->gtOp1;

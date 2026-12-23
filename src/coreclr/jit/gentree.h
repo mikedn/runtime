@@ -1490,6 +1490,7 @@ public:
         case GT_CALL:
         case GT_JMP:
         case GT_RETURN:
+        case GT_RETFIN:
         case GT_RETFILT:
 #ifndef FEATURE_EH_FUNCLETS
         case GT_END_LFIN:
@@ -2114,7 +2115,6 @@ private:
         case GT_LCL_ADDR:
             return true;
         case GT_NOP:
-        case GT_RETFILT:
         case GT_RETURN:
             return gtType == TYP_VOID;
         default:
@@ -7963,12 +7963,12 @@ void GenTree::VisitOperands(TVisitor visitor)
     case GT_PINVOKE_PROLOG:
     case GT_PINVOKE_EPILOG:
     case GT_IL_OFFSET:
+    case GT_RETFIN:
         return;
 
     // Unary operators with an optional operand
     case GT_NOP:
     case GT_RETURN:
-    case GT_RETFILT:
         if (AsUnOp()->gtOp1 == nullptr)
         {
             return;
@@ -8023,6 +8023,7 @@ void GenTree::VisitOperands(TVisitor visitor)
     case GT_PUTARG_REG:
     case GT_ARG_STORE:
     case GT_RETURNTRAP:
+    case GT_RETFILT:
     case GT_KEEPALIVE:
     case GT_INC_SATURATE:
 #if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
@@ -8283,6 +8284,7 @@ public:
         case GT_PINVOKE_PROLOG:
         case GT_PINVOKE_EPILOG:
         case GT_IL_OFFSET:
+        case GT_RETFIN:
             break;
 
         case GT_LCL_LOAD:
@@ -8303,7 +8305,6 @@ public:
 
         case GT_NOP:
         case GT_RETURN:
-        case GT_RETFILT:
             // These are not always unary.
             if (node->AsUnOp()->gtOp1 == nullptr)
             {
@@ -8354,6 +8355,7 @@ public:
         case GT_PUTARG_REG:
         case GT_ARG_STORE:
         case GT_RETURNTRAP:
+        case GT_RETFILT:
         case GT_RUNTIMELOOKUP:
         case GT_KEEPALIVE:
         case GT_INC_SATURATE:

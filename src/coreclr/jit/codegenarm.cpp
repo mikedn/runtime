@@ -74,7 +74,7 @@ void CodeGen::GenCallFinally(BasicBlock* block)
     GetEmitter()->Ins_CallFinally(block->bbJumpDest->emitLabel);
 }
 
-void CodeGen::genEHCatchRet(BasicBlock* block)
+void CodeGen::GenEHCatchRet(BasicBlock* block)
 {
     genMov32RelocatableDisplacement(block->bbJumpDest->emitLabel, REG_INTRET);
 }

@@ -1438,7 +1438,7 @@ void CodeGen::GenCallFinally(BasicBlock* block)
     }
 }
 
-void CodeGen::genEHCatchRet(BasicBlock* block)
+void CodeGen::GenEHCatchRet(BasicBlock* block)
 {
     // For long address (default): `adrp + add` will be emitted.
     // For short address (proven later): `adr` will be emitted.

@@ -393,7 +393,7 @@ void CodeGen::GenCallFinally(BasicBlock* block)
 
 #ifdef FEATURE_EH_FUNCLETS
 
-void CodeGen::genEHCatchRet(BasicBlock* block)
+void CodeGen::GenEHCatchRet(BasicBlock* block)
 {
     // Set RAX to the address the VM should return to after the catch.
     // Generate a RIP-relative
@@ -404,31 +404,29 @@ void CodeGen::genEHCatchRet(BasicBlock* block)
 
 #else // !FEATURE_EH_FUNCLETS
 
-void CodeGen::genEHFinallyOrFilterRet(BasicBlock* block)
+void CodeGen::GenEHFinallyRet(BasicBlock* block)
 {
-    // The last statement of the block must be a GT_RETFILT, which has already been generated.
+    assert(block->KindIs(BBJ_EHFINALLYRET));
+    noway_assert(isFramePointerUsed());
+
     GenTree* lastNode = block->GetLastLIRNode();
+    assert((lastNode != nullptr) && lastNode->OperIs(GT_RETFIN));
 
+    // Return using a pop-jmp sequence. As the "try" block calls
+    // the finally with a jmp, this leaves the x86 call-ret stack
+    // balanced in the normal flow of path.
+
+    GetEmitter()->Ins_R(INS_pop_hide, EA_PTRSIZE, REG_EAX);
+    GetEmitter()->Ins_R(INS_i_jmp, EA_PTRSIZE, REG_EAX);
+}
+
+void CodeGen::GenEHFilterRet(BasicBlock* block)
+{
+    assert(block->KindIs(BBJ_EHFILTERRET));
+
+    GenTree* lastNode = block->GetLastLIRNode();
     assert((lastNode != nullptr) && lastNode->OperIs(GT_RETFILT));
-
-    if (block->KindIs(BBJ_EHFINALLYRET))
-    {
-        assert(lastNode->AsOp()->gtOp1 == nullptr); // op1 == nullptr means endfinally
-        noway_assert(isFramePointerUsed());
-
-        // Return using a pop-jmp sequence. As the "try" block calls
-        // the finally with a jmp, this leaves the x86 call-ret stack
-        // balanced in the normal flow of path.
-
-        GetEmitter()->Ins_R(INS_pop_hide, EA_PTRSIZE, REG_EAX);
-        GetEmitter()->Ins_R(INS_i_jmp, EA_PTRSIZE, REG_EAX);
-    }
-    else
-    {
-        assert(block->KindIs(BBJ_EHFILTERRET));
-
-        GetEmitter()->emitIns(INS_ret);
-    }
+    GetEmitter()->emitIns(INS_ret);
 }
 
 void CodeGen::GenEndLFin(GenTreeEndLFin* node)

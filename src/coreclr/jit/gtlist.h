@@ -249,7 +249,8 @@ GTNODE(NO_OP            , GenTree             , GTK_LEAF|GTK_NOVALUE)   // nop!
 GTNODE(START_NONGC      , GenTree             , GTK_LEAF|GTK_NOVALUE)   // starts a new instruction group that will be non-gc interruptible
 GTNODE(START_PREEMPTGC  , GenTree             , GTK_LEAF|GTK_NOVALUE)   // starts a new instruction group where preemptive GC is enabled
 GTNODE(PROF_HOOK        , GenTree             , GTK_LEAF|GTK_NOVALUE)   // profiler Enter/Leave/TailCall hook
-GTNODE(RETFILT          , GenTreeOp           , GTK_UNOP|GTK_NOVALUE)   // end filter with TYP_I_IMPL return value
+GTNODE(RETFILT          , GenTreeUnOp         , GTK_UNOP|GTK_NOVALUE)   // end filter with TYP_I_IMPL return value
+GTNODE(RETFIN           , GenTree             , GTK_LEAF|GTK_NOVALUE)   // end finally
 
 #ifndef FEATURE_EH_FUNCLETS
 GTNODE(END_LFIN         , GenTreeEndLFin      , GTK_LEAF|GTK_NOVALUE)   // end locally-invoked finally

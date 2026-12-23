@@ -4867,19 +4867,13 @@ void CodeGen::genIPmappingGen()
     compiler->info.compCompHnd->setBoundaries(compiler->info.compMethodHnd, mappingCount, mappings);
 }
 
-void CodeGen::GenRetFilt(GenTree* retfilt, BasicBlock* block)
+void CodeGen::GenRetFilt(GenTreeUnOp* retfilt, BasicBlock* block)
 {
     assert(retfilt->OperIs(GT_RETFILT));
-    assert((block->bbJumpKind == BBJ_EHFILTERRET) || (block->bbJumpKind == BBJ_EHFINALLYRET));
-
-    if (retfilt->TypeIs(TYP_VOID))
-    {
-        return;
-    }
-
     assert(retfilt->TypeIs(TYP_INT));
+    assert(block->bbJumpKind == BBJ_EHFILTERRET);
 
-    regNumber srcReg = UseReg(retfilt->AsUnOp()->GetOp(0));
+    RegNum srcReg = UseReg(retfilt->GetOp(0));
 
     GetEmitter()->emitIns_Mov(INS_mov, EA_4BYTE, REG_INTRET, srcReg, /* canSkip */ true);
 }

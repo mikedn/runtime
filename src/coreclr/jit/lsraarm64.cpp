@@ -53,12 +53,12 @@ void LinearScan::BuildNode(GenTree* node)
         BuildKills(node, GetKillSetForReturn());
         break;
 
+    case GT_RETFIN:
+        break;
+
     case GT_RETFILT:
-        if (!node->TypeIs(TYP_VOID))
-        {
-            assert(node->TypeIs(TYP_INT));
-            BuildUse(node->AsUnOp()->GetOp(0), RBM_INTRET);
-        }
+        assert(node->TypeIs(TYP_INT));
+        BuildUse(node->AsUnOp()->GetOp(0), RBM_INTRET);
         break;
 
     case GT_KEEPALIVE:

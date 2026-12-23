@@ -79,12 +79,12 @@ PhaseStatus Compiler::phRemoveEmptyFinally()
             continue;
         }
 
-        // Limit for now to finallys that contain only a GT_RETFILT.
+        // Limit for now to finallys that contain only a GT_RETFIN.
         bool isEmpty = true;
 
         for (Statement* const stmt : firstBlock->Statements())
         {
-            if (!stmt->GetRootNode()->OperIs(GT_RETFILT))
+            if (!stmt->GetRootNode()->OperIs(GT_RETFIN))
             {
                 isEmpty = false;
                 break;
@@ -486,7 +486,7 @@ PhaseStatus Compiler::phRemoveEmptyTry()
                 if (block->bbJumpKind == BBJ_EHFINALLYRET)
                 {
                     Statement* finallyRet = block->lastStmt();
-                    assert(finallyRet->GetRootNode()->OperIs(GT_RETFILT));
+                    assert(finallyRet->GetRootNode()->OperIs(GT_RETFIN));
                     fgRemoveStmt(block, finallyRet);
                     block->bbJumpKind = BBJ_ALWAYS;
                     block->bbJumpDest = continuation;
@@ -1048,7 +1048,7 @@ PhaseStatus Compiler::phCloneFinally()
             if (block->bbJumpKind == BBJ_EHFINALLYRET)
             {
                 Statement* finallyRet = newBlock->lastStmt();
-                assert(finallyRet->GetRootNode()->OperIs(GT_RETFILT));
+                assert(finallyRet->GetRootNode()->OperIs(GT_RETFIN));
                 fgRemoveStmt(newBlock, finallyRet);
                 newBlock->bbJumpKind = BBJ_ALWAYS;
                 newBlock->bbJumpDest = normalCallFinallyReturn;
